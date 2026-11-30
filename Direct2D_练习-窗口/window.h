@@ -3,6 +3,7 @@
 #include "direct2d/interface.h"
 #include "direct2d/dwrite.h"
 #include "direct2d/render.h"
+#include "direct2d/theme_manager.h"
 #include "direct2d/resource_manager.h"
 #include "components/window.h"
 
@@ -14,9 +15,32 @@
 #include <Windows.h>
 
 namespace Direct2D_UI {
-class BaseWindow {
-    using MouseStatus = Components::MouseStatus;
+struct MouseStatus {
+    enum class Types : unsigned char {
+        Left = 0,
+        Right,
+        Middle
+    };
 
+    D2D1_POINT_2L position = {0, 0};
+    Types         mouse_type;
+    bool          is_up          = false;
+    bool          is_down        = false;
+    bool          is_doubleclick = false;
+    bool          is_move        = false;
+    bool          is_nonclient   = false;
+    char          hittest_result = HTNOWHERE;
+    D2D1_POINT_2L delta_drag;
+};
+
+inline Components::MouseStatus TranslateMouseStatus(
+    const MouseStatus& status
+) {
+    // Magic.
+    return *(const Components::MouseStatus*)(const void*)&status;
+}
+
+class BaseWindow {
   public:
     inline static std::wstring WindowClassName = L"Direct2D_window";
 
@@ -39,34 +63,29 @@ class BaseWindow {
 
     auto& GetWindowTitle() const { return _componentRoot._windowProperties.Title; }
 
-    auto& GetSize() const { return _componentRoot._windowProperties.WindowSize; }
-    auto& GetPosition() const { return _componentRoot._windowProperties.WindowPosition; }
+    auto& GetSize() const { return _windowSize; }
+    auto& GetAbsolutePosition() const { return _windowPosition; }
 
     bool SetSize(
         D2D_SIZE_U size
     ) {
         if (SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
-            _componentRoot._windowProperties.WindowSize = size;
+            _windowSize = size;
+            _componentRoot.SetSize(Direct2D::SizeUToF(size));
             return true;
         }
 
         return false;
     }
-    bool SetPosition(
+    bool SetRelativePosition(
         D2D_POINT_2L position
     ) {
         if (SetWindowPos(_window, nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER)) {
-            _componentRoot._windowProperties.WindowPosition = position;
+            _windowPosition = position;
             return true;
         }
 
         return false;
-    }
-
-    void SetBackgroundColor(
-        const D2D1::ColorF& color
-    ) {
-        _nativeBrush.SetColor(_componentRoot._windowProperties.BackgroundColor = color);
     }
 
     auto& GetMousePosition() const { return _mouse.position; }
@@ -76,7 +95,9 @@ class BaseWindow {
     void Initialize(
         HINSTANCE instance, std::wstring title = L"Untitled Window 1", D2D1_POINT_2L position = {0, 0}, D2D1_SIZE_U size = {800, 600}
     ) {
-        _componentRoot._windowProperties = {.Title = title, .WindowPosition = position, .WindowSize = size};
+        _componentRoot._windowProperties = {.Title = title};
+        _windowPosition                  = position;
+        _windowSize                      = size;
 
         static ATOM classAtom = NULL;
         if (classAtom != NULL) {
@@ -108,8 +129,8 @@ class BaseWindow {
             WindowClassName.c_str(),
             GetWindowTitle().c_str(),
             WS_VISIBLE | WS_OVERLAPPEDWINDOW & ~WS_SYSMENU,
-            GetPosition().x,
-            GetPosition().y,
+            GetAbsolutePosition().x,
+            GetAbsolutePosition().y,
             GetSize().width,
             GetSize().height,
             nullptr,
@@ -120,28 +141,21 @@ class BaseWindow {
     }
 
   public:
-    virtual void CreateDeviceResources(
+    void CreateDeviceResources(
         Direct2D::Graphics& graphics
     ) {
         graphics.CreateSolidColorBrush(_nativeBrush);
     };
-    virtual void DiscardDeviceResources() { _nativeBrush.Discard(); };
+    void DiscardDeviceResources() { _nativeBrush.Discard(); };
 
-    virtual void CreateDeviceIndependentResources() {
+    void CreateDeviceIndependentResources() {
         // Comment: The main resources are conquered by ResourceManager class.
     };
-    virtual void DiscardDeviceIndependentResources() {
+    void DiscardDeviceIndependentResources() {
         // Comment: The main resources are conquered by ResourceManager class.
     };
 
     virtual void InitializeComponents() = 0;
-
-    // [[deprecated("后期窗口或可能不支持直接这样绘制")]]
-    virtual bool OnRender(
-        Direct2D::Graphics& graphics
-    ) {
-        return false;
-    }
 
   private:
     void UpdateWindowDpi(
@@ -149,13 +163,6 @@ class BaseWindow {
     ) {
         _currentDpi = dpi;
         _componentRoot.UpdateRenderDpi((float)dpi);
-    }
-
-    inline void FillRectangleOnce(
-        _In_ Direct2D::Graphics& graphics, _In_ const D2D1_RECT_F& rect, _In_ const D2D1::ColorF& color
-    ) {
-        _nativeBrush.SetColor(color);
-        graphics.FillRectangle(rect, _nativeBrush);
     }
 
     bool NativeHitTest(
@@ -172,7 +179,7 @@ class BaseWindow {
             return true;
         }
 
-        if (const auto captionHight = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.0 * _currentDpi; position.y <= borderSize + captionHight) {
+        if (const auto captionHight = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.0 * _currentDpi; position.y <= captionHight) {
             const auto buttonWidth = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.0 * _currentDpi;
             const auto relatedLeft = GetSize().width - 3 * buttonWidth;
             if (relatedLeft + 2 * buttonWidth <= position.x) {
@@ -223,7 +230,11 @@ class BaseWindow {
         if (message == WM_NCMOUSELEAVE) {
             isTracked = false;
             _mouse    = MouseStatus{.position = _mouse.position};
-            _componentRoot.HandleMouseStatus(_mouse);
+
+            Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
+            event.status = TranslateMouseStatus(_mouse);
+            _componentRoot.MessageProcedure(&event);
+
             InvalidateRect(_window, nullptr, FALSE);
             return true;
         };
@@ -236,8 +247,8 @@ class BaseWindow {
             return false;
         }
 
-        if (_mouse.isDown) {
-            _mouse.dragDelta = {.x = LOWORD(lParam) - _mouse.position.x, .y = HIWORD(lParam) - _mouse.position.y};
+        if (_mouse.is_down) {
+            _mouse.delta_drag = {.x = LOWORD(lParam) - _mouse.position.x, .y = HIWORD(lParam) - _mouse.position.y};
         } else {
             _mouse.position = {.x = LOWORD(lParam), .y = HIWORD(lParam)};
 
@@ -246,22 +257,25 @@ class BaseWindow {
             }
         }
 
-        _mouse.hittestResult = HTCLIENT;
+        _mouse.hittest_result = HTCLIENT;
         LRESULT actualHitTest{};
         if (NativeHitTest(_mouse.position, actualHitTest)) {
-            _mouse.hittestResult = (char)actualHitTest;
+            _mouse.hittest_result = (char)actualHitTest;
         }
 
-        _mouse.isMove      = isMouseMoveMessage;
-        _mouse.isNonClient = isNCMouseMessage;
+        _mouse.is_move      = isMouseMoveMessage;
+        _mouse.is_nonclient = isNCMouseMessage;
 
-        if (_mouse.isMove) {
-            if (!isTracked && _mouse.isNonClient) {
+        if (_mouse.is_move) {
+            if (!isTracked && _mouse.is_nonclient) {
                 isTracked = true;
                 TrackMouseEvent(&trackEvent);
             }
 
-            _componentRoot.HandleMouseStatus(_mouse);
+            Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
+            event.status = TranslateMouseStatus(_mouse);
+            _componentRoot.MessageProcedure(&event);
+
             InvalidateRect(_window, nullptr, FALSE);
             return true;
         }
@@ -269,24 +283,23 @@ class BaseWindow {
         const auto index  = isNCMouseMessage ? (message - WM_NCMOUSEMOVE) : (message - WM_MOUSEMOVE);
         const auto action = (index - 1) % 3;
 
-        _mouse.mouseType     = (MouseStatus::Types)((index - 1) / 3);
-        _mouse.isDown        = (action == 0);
-        _mouse.isUp          = (action == 1);
-        _mouse.isDoubleClick = (action == 2);
+        _mouse.mouse_type     = (MouseStatus::Types)((index - 1) / 3);
+        _mouse.is_down        = (action == 0);
+        _mouse.is_up          = (action == 1);
+        _mouse.is_doubleclick = (action == 2);
 
-        if (_mouse.isUp) {
-            _mouse.dragDelta = {0, 0};
+        if (_mouse.is_up) {
+            _mouse.delta_drag = {0, 0};
         }
+
+        Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
+        event.status = TranslateMouseStatus(_mouse);
+        _componentRoot.MessageProcedure(&event);
 
         // Preserve that system process HTCAPTION hit test.
         if (isNCMouseMessage && wParam == HTCAPTION) {
-            _componentRoot.HandleMouseStatus(_mouse);
-            InvalidateRect(_window, nullptr, FALSE);
             return false;
         }
-
-        _componentRoot.HandleMouseStatus(_mouse);
-        InvalidateRect(_window, nullptr, FALSE);
 
         if (message == WM_NCLBUTTONUP) {
             if (wParam == HTREDUCE) ShowWindow(_window, SW_MINIMIZE);
@@ -315,7 +328,9 @@ class BaseWindow {
             CreateDeviceResources(_graphics);
             InitializeComponents();
 
-            _componentRoot.UpdateRenderTarget(_graphics);
+            Components::ComponentRenderTargetUpdatedEvent event{Components::EventTypes::RenderTargetUpdated};
+            event.newGraphics = &_graphics;
+            _componentRoot.MessageProcedure(&event);
             return true;
         }
 
@@ -328,13 +343,17 @@ class BaseWindow {
         if (message == WM_SIZE) {
             const auto size = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
             _graphics.SetGraphicsSize(size);
+            _windowSize = size;
+
             _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
-            _componentRoot._windowProperties.WindowSize       = size;
+            _componentRoot.SetSize({.width = (float)size.width, .height = (float)size.height});
+
+            _maximized = wParam == SIZE_MAXIMIZED;
             return true;
         }
 
         if (message == WM_MOVE) {
-            _componentRoot._windowProperties.WindowPosition = {LOWORD(lParam), HIWORD(lParam)};
+            _windowPosition = {LOWORD(lParam), HIWORD(lParam)};
             return true;
         }
 
@@ -349,15 +368,21 @@ class BaseWindow {
             return true;
         }
 
+        if (message == WM_SETTINGCHANGE) {
+            if (lParam != NULL && wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0) {
+                ThemeManager::GetSingleton().SynchronizeThemeFromSystem();
+                InvalidateRect(_window, nullptr, FALSE);
+            }
+        }
+
         if (message == WM_PAINT) {
             PAINTSTRUCT ps{};
             BeginPaint(_window, &ps);
 
             _graphics.BeginDraw();
             _graphics.GetPointer()->Clear();
-            OnRender(_graphics);
 
-            Components::ComponentRenderEvent event{};
+            Components::ComponentRenderEvent event{Components::EventTypes::Render};
             _componentRoot.MessageProcedure(&event);
 
             if (auto status = _graphics.EndDraw(); FAILED(status) || status == D2DERR_RECREATE_TARGET) {
@@ -366,7 +391,10 @@ class BaseWindow {
 
                 Direct2D::D2DFactory::GetInstance().AttachWindow(_window, _graphics);
                 CreateDeviceResources(_graphics);
-                _componentRoot.UpdateRenderTarget(_graphics);
+
+                Components::ComponentRenderTargetUpdatedEvent event{Components::EventTypes::RenderTargetUpdated};
+                event.newGraphics = &_graphics;
+                _componentRoot.MessageProcedure(&event);
             }
 
             EndPaint(_window, &ps);
@@ -474,8 +502,10 @@ class BaseWindow {
   private:
     HWND _window = nullptr;
 
-    uint32_t _currentDpi = 96;
-    bool     _maximized  = false;
+    uint32_t      _currentDpi     = 96;
+    bool          _maximized      = false;
+    D2D1_POINT_2L _windowPosition = {};
+    D2D1_SIZE_U   _windowSize     = {};
 
     Direct2D::Graphics _graphics;
     Components::Window _componentRoot;

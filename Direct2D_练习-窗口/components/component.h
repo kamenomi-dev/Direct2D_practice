@@ -4,6 +4,10 @@
 #include <list>
 #include <memory>
 
+#ifdef _DEBUG
+#include <assert.h>
+#endif // _DEBUG
+
 namespace Direct2D_UI {
 class BaseWindow;
 }
@@ -13,9 +17,55 @@ class Window;
 }
 
 namespace Direct2D_UI::Components {
+namespace Definition {
+struct Rectangle {
+    float left;
+    float top;
+    float right;
+    float bottom;
+    float width;
+    float height;
+
+    void SetPosition(
+        D2D1_POINT_2F position
+    ) {
+        top  = position.y;
+        left = position.x;
+    }
+
+    void SetSize(
+        D2D1_SIZE_F size
+    ) {
+        width  = size.width;
+        height = size.height;
+    }
+
+    D2D1_SIZE_F GetSize() { return {width, height}; }
+};
+}; // namespace Definition
+
+struct MouseStatus {
+    enum class Types : unsigned char {
+        Left = 0,
+        Right,
+        Middle
+    };
+
+    D2D1_POINT_2L position = {0, 0};
+    Types         mouse_type;
+    bool          is_up          = false;
+    bool          is_down        = false;
+    bool          is_doubleclick = false;
+    bool          is_move        = false;
+    bool          is_nonclient   = false;
+    char          hittest_result = HTNOWHERE;
+    D2D1_POINT_2L delta_drag;
+};
+
 enum class EventTypes : uint16_t {
-    RenderEvent,
-    MouseEvent
+    Render,
+    RenderTargetUpdated,
+    Mouse
 };
 
 struct ComponentEvent {
@@ -23,10 +73,19 @@ struct ComponentEvent {
 };
 
 struct ComponentRenderEvent : public ComponentEvent {
-    EventTypes type = EventTypes::RenderEvent;
+    EventTypes          type     = EventTypes::Render;
+    Direct2D::Graphics* graphics = nullptr;
 };
 
-struct ComponentMouseEvent : ComponentEvent {};
+struct ComponentRenderTargetUpdatedEvent : public ComponentEvent {
+    EventTypes          type        = EventTypes::RenderTargetUpdated;
+    Direct2D::Graphics* newGraphics = nullptr;
+};
+
+struct ComponentMouseEvent : ComponentEvent {
+    EventTypes  type   = EventTypes::Mouse;
+    MouseStatus status = {};
+}; // namespace Direct2D_UI::Components
 
 class Component {
     using ComponentPtr = std::shared_ptr<Component>;
@@ -35,11 +94,10 @@ class Component {
     Component(const Component&) = delete;
     Component(Component&&)      = delete;
     Component()                 = default;
-    ~Component()                = default;
+    virtual ~Component()        = default;
 
     // Node operation
 
-  public:
     auto* GetParent() const { return _parent; }
     auto& GetChildren() const { return _children; }
 
@@ -113,19 +171,49 @@ class Component {
     // Comment: 组件的左上角是渲染原点，里面的渲染就不用带入 GetPosition 的值了。
     virtual bool Render(Direct2D::Graphics&) = 0;
 
-    virtual void CreateResources(Direct2D::Graphics& graphics) = 0;
-    virtual void DiscardResources()                            = 0;
+    virtual void OnCreate(Direct2D::Graphics& graphics) = 0;
+    virtual void OnDiscard()                            = 0;
 
-    HWND GetRenderTargetWindow() {
-        if (!_graphicsRef.IsValid()) {
-            return nullptr;
+    D2D1_POINT_2F TransformOriginToLeftTop() const {
+        D2D1_SIZE_F size = {0, 0};
+        if (GetParent()) {
+            size = GetParent()->GetSize();
         }
 
-        return _graphicsRef.GetPointer()->GetHwnd();
+        auto top  = _rectangle.top;
+        auto left = _rectangle.left;
+
+        if (top == 0.f && _rectangle.bottom != 0.f) {
+            top = size.height - _rectangle.height - _rectangle.bottom;
+        }
+
+        if (left == 0.f && _rectangle.right != 0.f) {
+            left = size.width - _rectangle.width - _rectangle.right;
+        }
+
+        return {.x = left, .y = top};
     }
 
-    virtual D2D1_POINT_2F GetPosition() const { return _position; };
-    virtual D2D1_SIZE_F   GetSize() const { return _size; };
+    virtual D2D1_POINT_2F GetAbsolutePosition() {
+        const auto origin = TransformOriginToLeftTop();
+        return {.x = _rectangle.left + origin.x, .y = _rectangle.top + origin.y};
+    };
+
+    virtual D2D1_SIZE_F GetSize() const { return {.width = _rectangle.width, .height = _rectangle.height}; };
+
+    virtual void SetRelativePosition(
+        const D2D1_POINT_2F& position
+    ) {
+        _rectangle.SetPosition(position);
+        InvalidateSelf();
+    };
+
+    virtual void SetSize(
+        const D2D1_SIZE_F& size
+    ) {
+        _rectangle.SetSize(size);
+        InvalidateSelf();
+    };
 
     virtual void Invalidate(
         const D2D1_RECT_F& rect
@@ -148,29 +236,21 @@ class Component {
         // Then, window component will override this function to notify the real window.
     }
 
-    void InvalidateSelf() { Invalidate(Direct2D::PointAndSizeFToRectF(GetPosition(), GetSize())); }
+    void InvalidateSelf() { Invalidate(Direct2D::PointAndSizeFToRectF(GetAbsolutePosition(), GetSize())); }
 
-  private:
-    friend class Components::Window;
-    friend class Direct2D_UI::BaseWindow;
-    void UpdateRenderTarget(
+    virtual void UpdateRenderTarget(
         _In_ Direct2D::Graphics& source
     ) {
-        _graphicsRef.Discard();
-        DiscardResources();
-
-        source.AddRef(_graphicsRef);
-        CreateResources(_graphicsRef);
+        OnDiscard();
+        OnCreate(source);
 
         for (const auto& child : _children) {
             child->UpdateRenderTarget(source);
         }
     }
 
-    Direct2D::Graphics _graphicsRef;
-    float_t            _renderDpi;
-    D2D1_POINT_2F      _position;
-    D2D1_SIZE_F        _size;
+  private:
+    Definition::Rectangle _rectangle;
 
     bool        _isDirty;
     bool        _hasDirtyRect;
@@ -179,37 +259,54 @@ class Component {
     // Event operation
 
     void PreRender(
-        const ComponentRenderEvent* event
+        ComponentRenderEvent* event
     ) {
-        const auto rect = D2D1::RectF(0.f, 0.f, GetSize().width, GetSize().height);
-        //_graphicsRef.PushAxisAlignedClip(rect);
-        _graphicsRef.SetTransform(D2D1::Matrix3x2F::Translation(GetSize()));
+        auto& graphics = *event->graphics;
 
-        Render(_graphicsRef);
+#ifdef _DEBUG
+        assert(event->graphics != nullptr);
+#endif // _DEBUG
+
+        const auto parentMatrix = graphics.GetTransform();
+        const auto local        = D2D1::Matrix3x2F::Translation(GetAbsolutePosition().x, GetAbsolutePosition().y);
+        graphics.SetTransform(parentMatrix * local);
+        graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, GetSize().width, GetSize().height));
+
+        Render(graphics);
 
         if (_isDirty) {
             _isDirty      = false;
             _hasDirtyRect = false;
             _dirtyRect    = {};
-        };
+        }
 
         for (const auto& child : _children) {
             child->MessageProcedure(event);
         }
 
-        _graphicsRef.SetTransform(D2D1::Matrix3x2F::Identity());
-        //_graphicsRef.PopAxisAlignedClip();
+        graphics.PopAxisAlignedClip();
+        graphics.SetTransform(parentMatrix);
     }
 
-    void MessageProcedure(
-        const ComponentEvent* event
+  public:
+    virtual void MessageProcedure(
+        _In_ ComponentEvent* event
     ) {
         if (event == nullptr) {
             return;
         }
 
-        if (const auto* renderEvent = (const ComponentRenderEvent*)event; event->type == EventTypes::RenderEvent) {
+        if (auto* renderEvent = (ComponentRenderEvent*)event; event->type == EventTypes::Render) {
             PreRender(renderEvent);
+            return;
+        }
+
+        if (const auto* _ = (const ComponentRenderTargetUpdatedEvent*)event; event->type == EventTypes::RenderTargetUpdated) {
+            // 这里被 Window 组件阻断，不应该在其他组件处理这个事件。
+        }
+
+        if (const auto* _ = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
+            // 这里被 Window 组件阻断，不应该在其他组件处理这个事件。
             return;
         }
     }

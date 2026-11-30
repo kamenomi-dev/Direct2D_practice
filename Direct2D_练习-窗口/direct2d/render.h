@@ -121,6 +121,15 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
         return GetLastResult();
     };
 
+    D2D1::Matrix3x2F GetTransform() {
+        D2D1_MATRIX_3X2_F matrix = D2D1::Matrix3x2F::Identity();
+        if (IsValid()) {
+            GetPointer()->GetTransform(&matrix);
+        }
+
+        return *D2D1::Matrix3x2F::ReinterpretBaseType(&matrix);
+    }
+
     _Success_(return == true)
     bool SetGraphicsSize(
         const D2D_SIZE_U& size

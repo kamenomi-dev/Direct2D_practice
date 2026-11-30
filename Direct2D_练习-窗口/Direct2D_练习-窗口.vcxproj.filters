@@ -45,6 +45,12 @@
     <ClInclude Include="components\label.h">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="direct2d\theme_manager.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="win32_utils\theme.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Direct2D_练习-窗口.cpp">
@@ -53,5 +59,8 @@
     <ClCompile Include="window.h">
       <Filter>源文件</Filter>
     </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="memo.md" />
   </ItemGroup>
 </Project>

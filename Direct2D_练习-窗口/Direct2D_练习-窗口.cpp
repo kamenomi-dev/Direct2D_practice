@@ -18,41 +18,16 @@ int APIENTRY wWinMain(
             Create();
         }
 
-        ~MainWindow() = default;
-
-        void CreateDeviceResources(
-            Direct2D_UI::Direct2D::Graphics& graphics
-        ) override {
-            __super::CreateDeviceResources(graphics);
-            graphics.CreateSolidColorBrush(D2D1::ColorF(.5, .5, .5, .5), brush);
-        }
-
-        void DiscardDeviceResources() override {
-            brush.Discard();
-            __super::DiscardDeviceResources();
-        }
+        ~MainWindow() override = default;
 
         void InitializeComponents() override {
             label = std::make_shared<Direct2D_UI::Components::DurableLabel>();
             label->SetContent(L"Hello world!");
+            label->SetRelativePosition({10.f, 50.f});
+            label->SetSize({100.f, 50.f});
             GetRenderableWindow().AppendChild(label);
         }
 
-        bool OnRender(
-            Direct2D_UI::Direct2D::Graphics& graphics
-        ) override {
-            D2D1_ROUNDED_RECT rect{0};
-            rect.rect.left   = GetMousePosition().x - 8.f;
-            rect.rect.top    = GetMousePosition().y - 8.f;
-            rect.rect.right  = GetMousePosition().x + 8.f;
-            rect.rect.bottom = GetMousePosition().y + 8.f;
-            rect.radiusX = rect.radiusY = 5.f;
-            graphics.GetPointer()->FillRoundedRectangle(rect, brush.GetPointer());
-
-            return true;
-        }
-
-        Direct2D_UI::Direct2D::SolidColorBrush                 brush;
         std::shared_ptr<Direct2D_UI::Components::DurableLabel> label;
     };
 

@@ -1,7 +1,6 @@
 ﻿#pragma once
 #include "interface.h"
 #include "dwrite.h"
-#include "../window_const_scale.h"
 
 namespace Direct2D_UI::Direct2D::Resource {
 // Todo: if necessary could we make this class support each window.

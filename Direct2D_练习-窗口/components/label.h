@@ -9,13 +9,13 @@ class DurableLabel : public Component {
     DurableLabel()  = default;
     ~DurableLabel() = default;
 
-    void CreateResources(
+    void OnCreate(
         Direct2D::Graphics& graphics
     ) override {
         Direct2D::DWriteFactory::GetInstance().CreateTextLayout(_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetSize(), _layout);
         graphics.CreateSolidColorBrush(D2D1::ColorF::White, _textBrush);
     };
-    void DiscardResources() override { _layout.Discard(); };
+    void OnDiscard() override { _layout.Discard(); };
 
     bool Render(
         Direct2D::Graphics& graphics
