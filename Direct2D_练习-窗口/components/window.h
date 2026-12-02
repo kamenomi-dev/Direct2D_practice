@@ -34,6 +34,12 @@ class Window final : public Component {
         return _graphicsRef.GetPointer()->GetHwnd();
     }
 
+    void SetSize(
+        const D2D1_SIZE_F& size
+    ) override {
+        _rectangle.SetSize(size);
+    };
+
     void Invalidate(
         const D2D1_RECT_F& rect
     ) override {

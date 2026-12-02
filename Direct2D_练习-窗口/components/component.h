@@ -18,23 +18,26 @@ class Window;
 
 namespace Direct2D_UI::Components {
 namespace Definition {
+// 位置坐标是相对的
 struct Rectangle {
-    float left;
-    float top;
-    float right;
-    float bottom;
-    float width;
-    float height;
+    float left   = 0;
+    float top    = 0;
+    float right  = 0;
+    float bottom = 0;
+    float width  = 0;
+    float height = 0;
 
     void SetPosition(
-        D2D1_POINT_2F position
+        const D2D1_RECT_F& position
     ) {
-        top  = position.y;
-        left = position.x;
+        top    = position.top;
+        left   = position.left;
+        right  = position.right;
+        bottom = position.bottom;
     }
 
     void SetSize(
-        D2D1_SIZE_F size
+        const D2D1_SIZE_F& size
     ) {
         width  = size.width;
         height = size.height;
@@ -183,11 +186,11 @@ class Component {
         auto top  = _rectangle.top;
         auto left = _rectangle.left;
 
-        if (top == 0.f && _rectangle.bottom != 0.f) {
+        if (top == FLT_MAX) {
             top = size.height - _rectangle.height - _rectangle.bottom;
         }
 
-        if (left == 0.f && _rectangle.right != 0.f) {
+        if (left == FLT_MAX) {
             left = size.width - _rectangle.width - _rectangle.right;
         }
 
@@ -195,14 +198,19 @@ class Component {
     }
 
     virtual D2D1_POINT_2F GetAbsolutePosition() {
-        const auto origin = TransformOriginToLeftTop();
-        return {.x = _rectangle.left + origin.x, .y = _rectangle.top + origin.y};
+        const auto    origin         = TransformOriginToLeftTop();
+        D2D1_POINT_2F parentPosition = {0.f};
+        if (GetParent()) {
+            parentPosition = GetParent()->GetAbsolutePosition();
+        }
+
+        return {.x = parentPosition.x + origin.x, .y = parentPosition.y + origin.y};
     };
 
     virtual D2D1_SIZE_F GetSize() const { return {.width = _rectangle.width, .height = _rectangle.height}; };
 
     virtual void SetRelativePosition(
-        const D2D1_POINT_2F& position
+        const D2D1_RECT_F& position
     ) {
         _rectangle.SetPosition(position);
         InvalidateSelf();
@@ -249,9 +257,9 @@ class Component {
         }
     }
 
-  private:
     Definition::Rectangle _rectangle;
 
+  private:
     bool        _isDirty;
     bool        _hasDirtyRect;
     D2D1_RECT_F _dirtyRect;
@@ -271,6 +279,9 @@ class Component {
         const auto local        = D2D1::Matrix3x2F::Translation(GetAbsolutePosition().x, GetAbsolutePosition().y);
         graphics.SetTransform(parentMatrix * local);
         graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, GetSize().width, GetSize().height));
+
+        // log
+        cos(0.f);
 
         Render(graphics);
 

@@ -52,7 +52,6 @@ class BaseWindow {
     BaseWindow() = default;
     virtual ~BaseWindow() {
         DiscardDeviceResources();
-        DiscardDeviceIndependentResources();
 
         if (!_InstanceMap.empty()) {
             return;
@@ -148,13 +147,6 @@ class BaseWindow {
     };
     void DiscardDeviceResources() { _nativeBrush.Discard(); };
 
-    void CreateDeviceIndependentResources() {
-        // Comment: The main resources are conquered by ResourceManager class.
-    };
-    void DiscardDeviceIndependentResources() {
-        // Comment: The main resources are conquered by ResourceManager class.
-    };
-
     virtual void InitializeComponents() = 0;
 
   private:
@@ -174,7 +166,7 @@ class BaseWindow {
             return false;
         }
 
-        if (position.y <= borderSize) {
+        if (!_windowMaximized && position.y <= borderSize) {
             result = HTTOP;
             return true;
         }
@@ -303,7 +295,7 @@ class BaseWindow {
 
         if (message == WM_NCLBUTTONUP) {
             if (wParam == HTREDUCE) ShowWindow(_window, SW_MINIMIZE);
-            if (wParam == HTZOOM) ShowWindow(_window, _maximized ? SW_RESTORE : SW_MAXIMIZE);
+            if (wParam == HTZOOM) ShowWindow(_window, _windowMaximized ? SW_RESTORE : SW_MAXIMIZE);
             if (wParam == HTCLOSE) DestroyWindow(_window);
         }
 
@@ -324,7 +316,6 @@ class BaseWindow {
             Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
 
             Direct2D::D2DFactory::GetInstance().AttachWindow(_window, _graphics);
-            CreateDeviceIndependentResources();
             CreateDeviceResources(_graphics);
             InitializeComponents();
 
@@ -336,19 +327,18 @@ class BaseWindow {
 
         if (message == WM_DESTROY) {
             DiscardDeviceResources();
-            DiscardDeviceIndependentResources();
             return true;
         }
 
         if (message == WM_SIZE) {
-            const auto size = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
+            auto size = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
+
             _graphics.SetGraphicsSize(size);
             _windowSize = size;
 
             _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
             _componentRoot.SetSize({.width = (float)size.width, .height = (float)size.height});
-
-            _maximized = wParam == SIZE_MAXIMIZED;
+            _windowMaximized = wParam == SIZE_MAXIMIZED;
             return true;
         }
 
@@ -368,11 +358,9 @@ class BaseWindow {
             return true;
         }
 
-        if (message == WM_SETTINGCHANGE) {
-            if (lParam != NULL && wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0) {
-                ThemeManager::GetSingleton().SynchronizeThemeFromSystem();
-                InvalidateRect(_window, nullptr, FALSE);
-            }
+        if (message == WM_SETTINGCHANGE && lParam != NULL && wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0) {
+            ThemeManager::GetSingleton().SynchronizeThemeFromSystem();
+            InvalidateRect(_window, nullptr, FALSE);
         }
 
         if (message == WM_PAINT) {
@@ -384,6 +372,8 @@ class BaseWindow {
 
             Components::ComponentRenderEvent event{Components::EventTypes::Render};
             _componentRoot.MessageProcedure(&event);
+
+            _graphics.SetTransform(D2D1::Matrix3x2F::Identity());
 
             if (auto status = _graphics.EndDraw(); FAILED(status) || status == D2DERR_RECREATE_TARGET) {
                 DiscardDeviceResources();
@@ -420,6 +410,7 @@ class BaseWindow {
         if (message == WM_ACTIVATE) {
             MARGINS margins = {0};
             DwmExtendFrameIntoClientArea(window, &margins);
+            result = TRUE;
             return true;
         }
 
@@ -432,7 +423,15 @@ class BaseWindow {
         const int  edgeHight = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi);
 
         if (wParam) {
-            auto* param            = (NCCALCSIZE_PARAMS*)lParam;
+            auto* param = (NCCALCSIZE_PARAMS*)lParam;
+            if (IsZoomed(window)) {
+                param->rgrc[0].top     = 0;
+                param->rgrc[0].left   += edgeWidth * 2;
+                param->rgrc[0].right  -= edgeWidth * 2;
+                param->rgrc[0].bottom -= edgeHight * 2;
+                return true;
+            }
+
             param->rgrc[0].top    += 0;
             param->rgrc[0].left   += edgeWidth;
             param->rgrc[0].right  -= edgeWidth;
@@ -502,10 +501,10 @@ class BaseWindow {
   private:
     HWND _window = nullptr;
 
-    uint32_t      _currentDpi     = 96;
-    bool          _maximized      = false;
-    D2D1_POINT_2L _windowPosition = {};
-    D2D1_SIZE_U   _windowSize     = {};
+    uint32_t      _currentDpi      = 96;
+    bool          _windowMaximized = false;
+    D2D1_POINT_2L _windowPosition  = {};
+    D2D1_SIZE_U   _windowSize      = {};
 
     Direct2D::Graphics _graphics;
     Components::Window _componentRoot;
