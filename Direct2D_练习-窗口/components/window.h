@@ -145,7 +145,6 @@ class Window final : public Component {
 
         if (const auto* mouseEvent = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
             _mouseStatus = mouseEvent->status;
-            return;
         }
 
         return __super::MessageProcedure(event);

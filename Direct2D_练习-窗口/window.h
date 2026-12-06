@@ -148,6 +148,44 @@ class BaseWindow {
         _currentDpi = dpi;
     }
 
+    void SwitchRenderMode(
+        bool isImmediate
+    ) {
+        _isImmediatelyRender = isImmediate;
+        if (isImmediate) {
+            ::InvalidateRect(_window, nullptr, FALSE);
+            ::UpdateWindow(_window);
+        }
+    }
+
+    void InvalidateRect() {}
+
+    void Render(
+        const RECT& invalidRect = {}
+    ) {
+        _visualContext.BeginDraw(invalidRect);
+        auto& graphics = _visualContext.GetGraphics();
+        graphics.Clear();
+
+        Components::ComponentRenderEvent event{Components::EventTypes::Render};
+        event.graphics = &graphics;
+        _componentRoot.MessageProcedure(&event);
+
+        graphics.SetTransform(D2D1::Matrix3x2F::Identity());
+
+        auto status = _visualContext.EndDraw();
+        _visualContext.Commit();
+
+        if (FAILED(status) || status == D2DERR_RECREATE_TARGET) {
+            _visualContext.DetachWindow();
+            _visualContext.AttachWindow(_window);
+
+            Components::ComponentRenderTargetUpdatedEvent event_{Components::EventTypes::RenderTargetUpdated};
+            event_.graphics = &graphics;
+            _componentRoot.MessageProcedure(&event_);
+        }
+    }
+
     bool NativeHitTest(
         const POINT& position, LRESULT& result
     ) {
@@ -187,7 +225,9 @@ class BaseWindow {
         return false;
     }
 
-    bool CALLBACK HitTestMessageProcesdure(
+    // -- Message Procedure
+
+    bool CALLBACK HitTestMessageProcedure(
         UINT message, WPARAM, LPARAM lParam, _Out_ LRESULT& result
     ) {
         result = NULL;
@@ -259,7 +299,7 @@ class BaseWindow {
             event.status = TranslateMouseStatus(_mouse);
             _componentRoot.MessageProcedure(&event);
 
-            InvalidateRect(_window, nullptr, FALSE);
+            InvalidateRect(_window, NULL, FALSE);
             return true;
         }
 
@@ -323,14 +363,17 @@ class BaseWindow {
         }
 
         if (message == WM_SIZE) {
-            auto size = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
-
-            _visualContext.CreateSurface(_windowSize);
+            auto size   = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
             _windowSize = size;
 
             _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
             _componentRoot.SetSize({.width = (float)size.width, .height = (float)size.height});
             _windowMaximized = wParam == SIZE_MAXIMIZED;
+
+            _visualContext.CreateSurface(_windowSize);
+            InvalidateRect(_window, nullptr, FALSE);
+            UpdateWindow(_window);
+            _visualContext.Commit();
             return true;
         }
 
@@ -356,36 +399,11 @@ class BaseWindow {
         }
 
         if (message == WM_PAINT) {
-            PAINTSTRUCT ps{};
-            BeginPaint(_window, &ps);
-
-            _visualContext.BeginDraw();
-            auto& graphics = _visualContext.GetGraphics();
-            graphics.Clear();
-
-            Components::ComponentRenderEvent event{Components::EventTypes::Render};
-            event.graphics = &graphics;
-            _componentRoot.MessageProcedure(&event);
-
-            graphics.SetTransform(D2D1::Matrix3x2F::Identity());
-
-            auto status = _visualContext.EndDraw();
-            _visualContext.Commit();
-
-            if (FAILED(status) || status == D2DERR_RECREATE_TARGET) {
-                _visualContext.DetachWindow();
-                _visualContext.AttachWindow(_window);
-
-                Components::ComponentRenderTargetUpdatedEvent event_{Components::EventTypes::RenderTargetUpdated};
-                event_.graphics = &graphics;
-                _componentRoot.MessageProcedure(&event_);
-            }
-
-            EndPaint(_window, &ps);
+            ValidateRect(_window, nullptr);
             return true;
         }
 
-        if (HitTestMessageProcesdure(message, wParam, lParam, result)) {
+        if (HitTestMessageProcedure(message, wParam, lParam, result)) {
             return true;
         }
 
@@ -493,7 +511,8 @@ class BaseWindow {
     }
 
   private:
-    HWND _window = nullptr;
+    HWND _window              = nullptr;
+    bool _isImmediatelyRender = true;
 
     uint32_t      _currentDpi      = 96;
     bool          _windowMaximized = false;

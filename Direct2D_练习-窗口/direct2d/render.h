@@ -277,7 +277,8 @@ class VisualContext {
         _window = window;
         RECT rect;
         GetWindowRect(window, &rect);
-        return CreateSurface({.width = (uint32_t)(rect.right - rect.left), .height = (uint32_t)(rect.bottom - rect.top)});
+        CreateSurface({.width = (uint32_t)(rect.right - rect.left), .height = (uint32_t)(rect.bottom - rect.top)});
+        return dcomp.GetDirectComposition()->Commit();
     }
 
     _Success_(
@@ -305,9 +306,9 @@ class VisualContext {
     )  HRESULT CreateSurface(
         const D2D1_SIZE_U& size
     ) {
-        auto&                        dcomp = Internal::DirectComposition::GetInstance();
+        const auto&                  dcomp = Internal::DirectComposition::GetInstance().GetDirectComposition();
         ComPtr<IDCompositionSurface> surface;
-        _lastError = dcomp.GetDirectComposition()->CreateSurface(size.width, size.height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surface);
+        _lastError = dcomp->CreateSurface(size.width, size.height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surface);
         if (FAILED(_lastError)) {
             return _lastError;
         }
@@ -319,19 +320,19 @@ class VisualContext {
 
         _surfaceSize              = size;
         _directCompositionSurface = surface;
-        return dcomp.GetDirectComposition()->Commit();
+        return S_OK;
     };
 
     _Success_(
         return == S_OK
-    ) HRESULT BeginDraw() {
+    ) HRESULT BeginDraw(const RECT& invalidRect = {}) {
         if (!_directCompositionSurface) {
             return E_FAIL;
         }
 
         POINT                offset;
         ComPtr<IDXGISurface> dxgiSurface;
-        if (FAILED(_directCompositionSurface->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset))) {
+        if (FAILED(_directCompositionSurface->BeginDraw(&invalidRect, IID_PPV_ARGS(&dxgiSurface), &offset))) {
             return E_FAIL;
         }
 
