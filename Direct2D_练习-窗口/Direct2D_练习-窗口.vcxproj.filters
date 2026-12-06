@@ -51,6 +51,9 @@
     <ClInclude Include="win32_utils\theme.h">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="direct3d\entry.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Direct2D_练习-窗口.cpp">

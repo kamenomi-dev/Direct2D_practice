@@ -4,8 +4,13 @@
 
 #include <string>
 
+namespace Direct2D_UI {
+class BaseWindow;
+}
+
 namespace Direct2D_UI::Components {
 struct SharedWindowProperties {
+    HWND         WindowHandle = nullptr;
     std::wstring Title;
     UINT         WindowFrameState = SIZE_RESTORED; // using as SIZE_
 
@@ -16,23 +21,18 @@ struct SharedWindowProperties {
 
 class Window final : public Component {
   public:
-    Window() = default;
+    Window() = delete;
+    Window(Direct2D_UI::BaseWindow* logicWindow) : _logicWindow(logicWindow) {};
 
     bool IsMaximized() const { return _windowProperties.WindowFrameState == SIZE_MAXIMIZED; }
 
-    D2D1_POINT_2F GetAbsolutePosition() { return {0, 0}; };
+    D2D1_POINT_2F GetAbsolutePosition() final { return {0, 0}; };
 
     static D2D1::ColorF& GetTextColor() { return ThemeManager::GetSingleton().GetTheme().text_color; }
     static D2D1::ColorF& GetCaptionColor() { return ThemeManager::GetSingleton().GetTheme().caption_color; }
     static D2D1::ColorF& GetBackgroundColor() { return ThemeManager::GetSingleton().GetTheme().background_color; }
 
-    HWND GetRenderTargetWindow() {
-        if (!_graphicsRef.IsValid()) {
-            return nullptr;
-        }
-
-        return _graphicsRef.GetPointer()->GetHwnd();
-    }
+    HWND GetRenderTargetWindow() { return _windowProperties.WindowHandle; };
 
     void SetSize(
         const D2D1_SIZE_F& size
@@ -49,26 +49,11 @@ class Window final : public Component {
         }
     }
 
-    _Success_(return == true)
-    bool UpdateRenderDpi(
-        float dpi
-    ) {
-        if (!_graphicsRef.IsValid()) {
-            return false;
-        }
-
-        _graphicsRef.GetPointer()->SetDpi(dpi, dpi);
-        return true;
-    }
-
     void UpdateRenderTarget(
         _In_ Direct2D::Graphics& source
     ) override {
-        _graphicsRef.Discard();
         OnDiscard();
-
-        source.AddRef(_graphicsRef);
-        OnCreate(_graphicsRef);
+        OnCreate(source);
 
         for (const auto& child : GetChildren()) {
             child->UpdateRenderTarget(source);
@@ -113,26 +98,26 @@ class Window final : public Component {
             _nativeBrush
         );
 
-        const auto width  = Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
-        const auto height = Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
-        rect.right        = (float)GetSize().width;
+        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
+        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
+        rect.right        = GetSize().width;
         rect.bottom       = height;
 
         const auto& mouse = _mouseStatus;
         if (mouse.hittest_result == HTCLOSE || mouse.hittest_result == HTZOOM || mouse.hittest_result == HTREDUCE) {
             if (mouse.hittest_result == HTCLOSE) {
-                rect.left  = (float)GetSize().width - width * 1;
-                rect.right = (float)GetSize().width - width * 0;
+                rect.left  = GetSize().width - width * 1;
+                rect.right = GetSize().width - width * 0;
             }
 
             if (mouse.hittest_result == HTZOOM) {
-                rect.left  = (float)GetSize().width - width * 2;
-                rect.right = (float)GetSize().width - width * 1;
+                rect.left  = GetSize().width - width * 2;
+                rect.right = GetSize().width - width * 1;
             }
 
             if (mouse.hittest_result == HTREDUCE) {
-                rect.left  = (float)GetSize().width - width * 3;
-                rect.right = (float)GetSize().width - width * 2;
+                rect.left  = GetSize().width - width * 3;
+                rect.right = GetSize().width - width * 2;
             }
 
             _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.5});
@@ -153,12 +138,8 @@ class Window final : public Component {
             return;
         }
 
-        if (auto* renderEvent = (ComponentRenderEvent*)event; event->type == EventTypes::Render) {
-            renderEvent->graphics = &_graphicsRef;
-        }
-
         if (const auto* renderTargetUpdatedEvent = (const ComponentRenderTargetUpdatedEvent*)event; event->type == EventTypes::RenderTargetUpdated) {
-            UpdateRenderTarget(*renderTargetUpdatedEvent->newGraphics);
+            UpdateRenderTarget(*renderTargetUpdatedEvent->graphics);
             return;
         }
 
@@ -171,8 +152,8 @@ class Window final : public Component {
     }
 
   private:
-    Direct2D::Graphics _graphicsRef;
-    MouseStatus        _mouseStatus;
+    MouseStatus _mouseStatus;
+    BaseWindow* _logicWindow;
 
   private:
     friend class Direct2D_UI::BaseWindow;

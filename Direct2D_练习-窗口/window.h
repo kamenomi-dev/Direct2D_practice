@@ -49,10 +49,8 @@ class BaseWindow {
     inline static std::unordered_map<HWND, BaseWindow*> _InstanceMap{};
 
   public:
-    BaseWindow() = default;
+    BaseWindow() : _componentRoot(this) {}
     virtual ~BaseWindow() {
-        DiscardDeviceResources();
-
         if (!_InstanceMap.empty()) {
             return;
         }
@@ -60,6 +58,7 @@ class BaseWindow {
         UnregisterClassW(WindowClassName.c_str(), _Instance);
     }
 
+    HWND  GetWindowHandle() const { return _window; }
     auto& GetWindowTitle() const { return _componentRoot._windowProperties.Title; }
 
     auto& GetSize() const { return _windowSize; }
@@ -124,10 +123,10 @@ class BaseWindow {
 
     void Create() {
         _window = CreateWindowExW(
-            WS_EX_APPWINDOW,
+            WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP,
             WindowClassName.c_str(),
             GetWindowTitle().c_str(),
-            WS_VISIBLE | WS_OVERLAPPEDWINDOW & ~WS_SYSMENU,
+            WS_OVERLAPPEDWINDOW & ~WS_SYSMENU,
             GetAbsolutePosition().x,
             GetAbsolutePosition().y,
             GetSize().width,
@@ -140,13 +139,6 @@ class BaseWindow {
     }
 
   public:
-    void CreateDeviceResources(
-        Direct2D::Graphics& graphics
-    ) {
-        graphics.CreateSolidColorBrush(_nativeBrush);
-    };
-    void DiscardDeviceResources() { _nativeBrush.Discard(); };
-
     virtual void InitializeComponents() = 0;
 
   private:
@@ -154,7 +146,6 @@ class BaseWindow {
         uint32_t dpi
     ) {
         _currentDpi = dpi;
-        _componentRoot.UpdateRenderDpi((float)dpi);
     }
 
     bool NativeHitTest(
@@ -312,28 +303,29 @@ class BaseWindow {
         result = NULL;
 
         if (message == WM_CREATE) {
+            _componentRoot._windowProperties.WindowHandle = _window;
+
             UpdateWindowDpi(GetDpiForWindow(_window));
             Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
 
-            Direct2D::D2DFactory::GetInstance().AttachWindow(_window, _graphics);
-            CreateDeviceResources(_graphics);
+            _visualContext.AttachWindow(_window);
             InitializeComponents();
 
             Components::ComponentRenderTargetUpdatedEvent event{Components::EventTypes::RenderTargetUpdated};
-            event.newGraphics = &_graphics;
+            event.graphics = &_visualContext.GetGraphics();
             _componentRoot.MessageProcedure(&event);
             return true;
         }
 
         if (message == WM_DESTROY) {
-            DiscardDeviceResources();
+            _visualContext.DetachWindow();
             return true;
         }
 
         if (message == WM_SIZE) {
             auto size = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
 
-            _graphics.SetGraphicsSize(size);
+            _visualContext.CreateSurface(_windowSize);
             _windowSize = size;
 
             _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
@@ -367,24 +359,26 @@ class BaseWindow {
             PAINTSTRUCT ps{};
             BeginPaint(_window, &ps);
 
-            _graphics.BeginDraw();
-            _graphics.GetPointer()->Clear();
+            _visualContext.BeginDraw();
+            auto& graphics = _visualContext.GetGraphics();
+            graphics.Clear();
 
             Components::ComponentRenderEvent event{Components::EventTypes::Render};
+            event.graphics = &graphics;
             _componentRoot.MessageProcedure(&event);
 
-            _graphics.SetTransform(D2D1::Matrix3x2F::Identity());
+            graphics.SetTransform(D2D1::Matrix3x2F::Identity());
 
-            if (auto status = _graphics.EndDraw(); FAILED(status) || status == D2DERR_RECREATE_TARGET) {
-                DiscardDeviceResources();
-                _graphics.Discard();
+            auto status = _visualContext.EndDraw();
+            _visualContext.Commit();
 
-                Direct2D::D2DFactory::GetInstance().AttachWindow(_window, _graphics);
-                CreateDeviceResources(_graphics);
+            if (FAILED(status) || status == D2DERR_RECREATE_TARGET) {
+                _visualContext.DetachWindow();
+                _visualContext.AttachWindow(_window);
 
-                Components::ComponentRenderTargetUpdatedEvent event{Components::EventTypes::RenderTargetUpdated};
-                event.newGraphics = &_graphics;
-                _componentRoot.MessageProcedure(&event);
+                Components::ComponentRenderTargetUpdatedEvent event_{Components::EventTypes::RenderTargetUpdated};
+                event_.graphics = &graphics;
+                _componentRoot.MessageProcedure(&event_);
             }
 
             EndPaint(_window, &ps);
@@ -506,13 +500,25 @@ class BaseWindow {
     D2D1_POINT_2L _windowPosition  = {};
     D2D1_SIZE_U   _windowSize      = {};
 
-    Direct2D::Graphics _graphics;
-    Components::Window _componentRoot;
+    Direct2D::VisualContext _visualContext;
+    Components::Window      _componentRoot;
 
   private:
-    MouseStatus               _mouse;
-    Direct2D::SolidColorBrush _nativeBrush;
+    MouseStatus _mouse;
 };
+
+_Success_(
+    return == S_OK
+) inline HRESULT Initialize() {
+    const auto result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    Direct2D_UI::Direct2D::Resource::ResourceManager::GetInstance();
+
+    return result;
+}
+
+inline void Uninitialize() {
+    CoUninitialize();
+}
 
 inline auto DoMessageLoop() {
     MSG msg;

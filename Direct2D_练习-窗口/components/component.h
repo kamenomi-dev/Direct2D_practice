@@ -81,8 +81,8 @@ struct ComponentRenderEvent : public ComponentEvent {
 };
 
 struct ComponentRenderTargetUpdatedEvent : public ComponentEvent {
-    EventTypes          type        = EventTypes::RenderTargetUpdated;
-    Direct2D::Graphics* newGraphics = nullptr;
+    EventTypes          type     = EventTypes::RenderTargetUpdated;
+    Direct2D::Graphics* graphics = nullptr;
 };
 
 struct ComponentMouseEvent : ComponentEvent {

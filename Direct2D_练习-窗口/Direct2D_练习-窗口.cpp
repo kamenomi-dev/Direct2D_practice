@@ -6,7 +6,7 @@
 int APIENTRY wWinMain(
     _In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow
 ) {
-    Direct2D_UI::Direct2D::Resource::ResourceManager::GetInstance();
+    Direct2D_UI::Initialize();
 
     class MainWindow final : public Direct2D_UI::BaseWindow {
       public:
@@ -32,6 +32,10 @@ int APIENTRY wWinMain(
     };
 
     MainWindow window{hInstance};
+    ShowWindow(window.GetWindowHandle(), nCmdShow);
 
-    return Direct2D_UI::DoMessageLoop();
+    const auto result = Direct2D_UI::DoMessageLoop();
+    Direct2D_UI::Uninitialize();
+
+    return result;
 }

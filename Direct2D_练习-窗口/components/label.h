@@ -37,7 +37,7 @@ class DurableLabel : public Component {
 
     void SetTextColor(
         const D2D1::ColorF& color
-    ) {
+    ) const {
         _textBrush.SetColor(color);
     }
 
@@ -69,7 +69,7 @@ class DurableLabel : public Component {
         return _layout.SetWordWrapping(wordWrapping);
     }
 
-    auto GetTextColor() { return _textBrush.GetColor(); }
+    auto GetTextColor() const { return _textBrush.GetColor(); }
 
   private:
     Direct2D::TextLayout      _layout;

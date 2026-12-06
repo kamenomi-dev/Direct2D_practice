@@ -166,6 +166,7 @@
     <ClInclude Include="direct2d\render.h" />
     <ClInclude Include="direct2d\resource_manager.h" />
     <ClInclude Include="direct2d\theme_manager.h" />
+    <ClInclude Include="direct3d\entry.h" />
     <ClInclude Include="win32_utils\theme.h" />
     <ClInclude Include="window_const_scale.h" />
     <ClInclude Include="Direct2D_练习-窗口.h" />

@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "../direct3d/entry.h"
 #include "interface.h"
 #include "dwrite.h"
 
@@ -43,103 +44,123 @@ class D2DResource : public D2DInterface<T> {
     ID2D1HwndRenderTarget* _renderTarget = nullptr;
 };
 
-class SolidColorBrush : public D2DResource<ID2D1SolidColorBrush> {
+class SolidColorBrush {
   public:
-    SolidColorBrush() = default;
+    SolidColorBrush()                                      = default;
+    SolidColorBrush(const SolidColorBrush&)                = delete;
+    SolidColorBrush& operator=(const SolidColorBrush&)     = delete;
+    SolidColorBrush(SolidColorBrush&&) noexcept            = default;
+    SolidColorBrush& operator=(SolidColorBrush&&) noexcept = default;
 
-  private:
-    friend class Graphics;
-    SolidColorBrush(
-        ID2D1HwndRenderTarget* graphics
-    )
-    : D2DResource(graphics) {
-        if (!SUCCEEDED(GetLastResult())) {
-            return;
+    explicit SolidColorBrush(
+        const ComPtr<ID2D1DeviceContext>& deviceContext
+    ) {
+        if (deviceContext) {
+            deviceContext->CreateSolidColorBrush(D2D1::ColorF(0, 0.f), &_this);
         }
-
-        SetLastResult(GetRenderTarget()->CreateSolidColorBrush(D2D1::ColorF(0, 0.f), &GetPointerRef()));
-    };
+    }
     SolidColorBrush(
-        ID2D1HwndRenderTarget* graphics, const D2D1::ColorF& color
-    )
-    : D2DResource(graphics) {
-        if (!SUCCEEDED(GetLastResult())) {
-            return;
+        const ComPtr<ID2D1DeviceContext>& deviceContext, const D2D1::ColorF& color
+    ) {
+        if (deviceContext) {
+            deviceContext->CreateSolidColorBrush(color, &_this);
         }
-
-        SetLastResult(GetRenderTarget()->CreateSolidColorBrush(color, &GetPointerRef()));
     };
 
-  public:
+    auto operator&() noexcept { return &_this; }
+         operator bool() const { return _this; }
+
+    auto GetPointer() const { return _this.Get(); }
+    bool IsValid() const { return _this; }
+
+    void Discard() { _this.Reset(); }
+
     _Success_(return == true)
     bool SetColor(
+        const D2D1::ColorF& color
+    ) const {
+        if (!IsValid()) {
+            return false;
+        }
+
+        _this->SetColor(color);
+        return true;
+    }
+
+    D2D1_COLOR_F GetColor() const {
+        if (!IsValid()) {
+            return D2D1::ColorF{NULL};
+        }
+
+        return _this->GetColor();
+    }
+
+  private:
+    ComPtr<ID2D1SolidColorBrush> _this;
+};
+
+// Todo: Graphics 构造问题
+class Graphics {
+  public:
+    Graphics()                               = default;
+    ~Graphics()                              = default;
+    Graphics(const Graphics&)                = delete;
+    Graphics& operator=(const Graphics&)     = delete;
+    Graphics(Graphics&&) noexcept            = default;
+    Graphics& operator=(Graphics&&) noexcept = default;
+    explicit Graphics(const ComPtr<ID2D1DeviceContext>& deviceContext) : _this(deviceContext) {};
+
+    explicit operator bool() { return _this; }
+    bool     IsValid() { return _this; }
+
+    auto& GetDeviceContext() { return _this; }
+
+    void Discard() { _this.Reset(); }
+
+    _Success_(
+        return == true
+    ) bool Clear() {
+        if (!IsValid()) {
+            return false;
+        }
+
+        _this->Clear();
+        return true;
+    }
+
+    _Success_(return == true)
+    bool Clear(
         const D2D1::ColorF& color
     ) {
         if (!IsValid()) {
             return false;
         }
 
-        GetPointer()->SetColor(color);
+        _this->Clear(color);
         return true;
     }
 
-    D2D1_COLOR_F GetColor() {
-        if (!IsValid()) {
-            return D2D1::ColorF{NULL};
-        }
-
-        return GetPointer()->GetColor();
-    }
-};
-
-class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
-  public:
-    Graphics() = default;
-
-    void AddRef(
-        _Out_ Graphics& out
-    ) {
-        __super::AddRef(out);
-        out.SetPointer(GetPointer());
-        out.SetLastResult(S_OK);
-    }
-
-    void    BeginDraw() { GetPointer()->BeginDraw(); }
-    HRESULT EndDraw() { return GetPointer()->EndDraw(); }
-
-    HRESULT CreateSolidColorBrush(
+    _Success_(return == true)
+    bool CreateSolidColorBrush(
         SolidColorBrush& out
-    ) {
-        Direct2D::SolidColorBrush{GetPointer()}.Move(out);
-        return GetLastResult();
+    ) const {
+        return out = Direct2D::SolidColorBrush{_this};
     };
 
-    HRESULT CreateSolidColorBrush(
+    _Success_(return == true)
+    bool CreateSolidColorBrush(
         const D2D1::ColorF& color, SolidColorBrush& out
-    ) {
-        Direct2D::SolidColorBrush{GetPointer(), color}.Move(out);
-        return GetLastResult();
+    ) const {
+        return out = Direct2D::SolidColorBrush{_this, color};
     };
 
     D2D1::Matrix3x2F GetTransform() {
         D2D1_MATRIX_3X2_F matrix = D2D1::Matrix3x2F::Identity();
         if (IsValid()) {
-            GetPointer()->GetTransform(&matrix);
+            _this->GetTransform(&matrix);
         }
 
         return *D2D1::Matrix3x2F::ReinterpretBaseType(&matrix);
-    }
-
-    _Success_(return == true)
-    bool SetGraphicsSize(
-        const D2D_SIZE_U& size
-    ) {
-        if (!IsValid()) {
-            return false;
-        }
-
-        GetPointer()->Resize(size);
-        return true;
     }
 
     _Success_(return == true)
@@ -148,7 +169,7 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
             return false;
         }
 
-        GetPointer()->SetTransform(matrix);
+        _this->SetTransform(matrix);
         return true;
     }
 
@@ -160,7 +181,7 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
             return false;
         }
 
-        GetPointer()->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_ALIASED);
+        _this->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_ALIASED);
         return true;
     }
 
@@ -171,7 +192,7 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
             return false;
         }
 
-        GetPointer()->PopAxisAlignedClip();
+        _this->PopAxisAlignedClip();
         return true;
     }
 
@@ -179,11 +200,11 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
     bool FillRectangle(
         const D2D1_RECT_F& rect, _In_ SolidColorBrush& brush
     ) {
-        if (!IsValid() || !brush.IsValid()) {
+        if (!IsValid() || !brush) {
             return false;
         }
 
-        GetPointer()->FillRectangle(rect, brush.GetPointer());
+        _this->FillRectangle(rect, brush.GetPointer());
         return true;
     }
 
@@ -195,55 +216,174 @@ class Graphics : public D2DInterface<ID2D1HwndRenderTarget> {
             return false;
         }
 
-        GetPointer()->DrawTextW(text.c_str(), (uint32_t)text.length(), format.GetPointer(), rect, brush.GetPointer());
+        _this->DrawTextW(text.c_str(), (uint32_t)text.length(), format.GetPointer(), rect, brush.GetPointer());
         return true;
     }
 
     _Success_(return == true)
     bool DrawTextLayout(
-        const D2D1_POINT_2F& position, _In_ TextLayout& layout, _In_ SolidColorBrush& brush
+        const D2D1_POINT_2F& position, _In_ TextLayout& layout, _In_ const SolidColorBrush& brush
     ) {
         if (!IsValid() || !layout.IsValid() || !brush.IsValid()) {
             return false;
         }
 
-        GetPointer()->DrawTextLayout(position, layout.GetPointer(), brush.GetPointer());
+        _this->DrawTextLayout(position, layout.GetPointer(), brush.GetPointer());
         return true;
     }
 
   private:
-    friend class D2DFactory;
-    Graphics(
-        ID2D1Factory* factory, HWND window
+    ComPtr<ID2D1DeviceContext> _this;
+};
+
+class VisualContext {
+  public:
+    VisualContext() = default;
+
+    auto& GetGraphics() { return _graphics; }
+
+    _Success_(
+        return == S_OK
+    )  HRESULT AttachWindow(
+        HWND window
     ) {
+        auto& dcomp = Internal::DirectComposition::GetInstance();
+        _lastError  = dcomp.GetDirect2dDevice()->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &_deviceContext);
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _graphics = Graphics{_deviceContext};
+
+        _lastError = dcomp.GetDirectComposition()->CreateTargetForHwnd(window, TRUE, &_directCompositionTarget);
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _lastError = dcomp.GetDirectComposition()->CreateVisual(&_directCompositionVisual);
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _lastError = _directCompositionTarget->SetRoot(_directCompositionVisual.Get());
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _directCompositionVisual->SetOffsetX(0.f);
+        _directCompositionVisual->SetOffsetY(0.f);
+
+        // Comment: 基于现有的窗口绘制方式，直接获取整个窗口尺寸
+        _window = window;
         RECT rect;
         GetWindowRect(window, &rect);
-
-        // 默认 dpi 为 0 时 Direct2D 取的是主显示器 dpi，不随窗口所在显示器变化；
-        // 固定为 96 使 1 DIP == 1 像素，尺寸统一由窗口按 _currentDpi / 96 缩放
-        const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), 96.f, 96.f);
-
-        SetLastResult(
-            factory->CreateHwndRenderTarget(properties, D2D1::HwndRenderTargetProperties(window, D2D1::SizeU(rect.right - rect.left, rect.bottom - rect.top)), &GetPointerRef())
-        );
-    };
-};
-
-class D2DFactory final : public D2DInterface<ID2D1Factory> {
-  public:
-    static auto& GetInstance() {
-        static Direct2D::D2DFactory factory{};
-        return factory;
+        return CreateSurface({.width = (uint32_t)(rect.right - rect.left), .height = (uint32_t)(rect.bottom - rect.top)});
     }
 
-    void AttachWindow(
-        HWND window, _Out_ Graphics& graphics
+    _Success_(
+        return == S_OK
+    ) HRESULT DetachWindow() {
+        if (_window == nullptr) {
+            return E_UNEXPECTED;
+        }
+
+        auto& dcomp = Internal::DirectComposition::GetInstance();
+        _directCompositionTarget.Reset();
+        _directCompositionVisual.Reset();
+        _directCompositionSurface.Reset();
+        _deviceContext.Reset();
+
+        if (dcomp.GetDirectComposition()) {
+            dcomp.GetDirectComposition()->Commit();
+        }
+
+        return S_OK;
+    }
+
+    _Success_(
+        return == S_OK
+    )  HRESULT CreateSurface(
+        const D2D1_SIZE_U& size
     ) {
-        Graphics{GetPointer(), window}.Move(graphics);
+        auto&                        dcomp = Internal::DirectComposition::GetInstance();
+        ComPtr<IDCompositionSurface> surface;
+        _lastError = dcomp.GetDirectComposition()->CreateSurface(size.width, size.height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surface);
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _lastError = _directCompositionVisual->SetContent(surface.Get());
+        if (FAILED(_lastError)) {
+            return _lastError;
+        }
+
+        _surfaceSize              = size;
+        _directCompositionSurface = surface;
+        return dcomp.GetDirectComposition()->Commit();
+    };
+
+    _Success_(
+        return == S_OK
+    ) HRESULT BeginDraw() {
+        if (!_directCompositionSurface) {
+            return E_FAIL;
+        }
+
+        POINT                offset;
+        ComPtr<IDXGISurface> dxgiSurface;
+        if (FAILED(_directCompositionSurface->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset))) {
+            return E_FAIL;
+        }
+
+        const auto dpi = (float_t)GetDpiForWindow(_window);
+
+        D2D1_BITMAP_PROPERTIES1 props{};
+        props.pixelFormat   = {DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED};
+        props.dpiX          = dpi;
+        props.dpiY          = dpi;
+        props.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
+
+        ComPtr<ID2D1Bitmap1> target;
+        if (FAILED(_deviceContext->CreateBitmapFromDxgiSurface(dxgiSurface.Get(), &props, &target))) {
+            _directCompositionSurface->EndDraw();
+            return E_FAIL;
+        }
+
+        _deviceContext->SetTarget(target.Get());
+        _deviceContext->SetDpi(dpi, dpi);
+        _deviceContext->BeginDraw();
+
+        const float k = 96.0f / dpi;
+        _deviceContext->SetTransform(D2D1::Matrix3x2F::Translation((float_t)offset.x * k, (float_t)offset.y * k));
+
+        // const D2D1_RECT_F rc = D2D1::RectF(0.0f, 0.0f, (float_t)_surfaceSize.width * k, (float_t)_surfaceSize.height * k);
+        return S_OK;
     }
 
-  private:
-    D2DFactory() { SetLastResult(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &GetPointerRef())); }
-    ~D2DFactory() = default;
+    _Success_(
+        return == S_OK
+    ) HRESULT EndDraw() const {
+        const auto result = _deviceContext->EndDraw();
+        _directCompositionSurface->EndDraw();
+        _deviceContext->SetTarget(nullptr);
+
+        return result;
+    }
+
+    _Success_(
+        return == S_OK
+    ) HRESULT Commit() const {
+        return Internal::DirectComposition::GetInstance().GetDirectComposition()->Commit();
+    }
+
+    HRESULT     _lastError   = S_OK;
+    HWND        _window      = nullptr;
+    D2D1_SIZE_U _surfaceSize = {0, 0};
+
+    Graphics                     _graphics;
+    ComPtr<ID2D1DeviceContext>   _deviceContext;
+    ComPtr<IDCompositionTarget>  _directCompositionTarget;
+    ComPtr<IDCompositionVisual>  _directCompositionVisual;
+    ComPtr<IDCompositionSurface> _directCompositionSurface;
 };
-} // namespace Direct2D_UI::Direct2D
+}; // namespace Direct2D_UI::Direct2D
