@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <type_traits>
 #include <d2d1.h>
 #pragma comment(lib, "d2d1.lib")
@@ -47,6 +48,53 @@ inline D2D1_RECT_L PointAndSizeFToRectL(
         .right  = (int32_t)point.x + (int32_t)size.width,
         .bottom = (int32_t)point.y + (int32_t)size.height,
     };
+}
+
+template <typename T>
+inline bool IsEmpty(
+    const T&
+) {
+    return false;
+}
+
+inline bool IsEmpty(
+    const D2D1_RECT_F& rect
+) {
+    return rect.left == 0 && rect.top == 0 && rect.right == 0 && rect.bottom == 0;
+}
+
+inline bool IsEmpty(
+    const D2D1_RECT_L& rect
+) {
+    return rect.left == 0 && rect.top == 0 && rect.right == 0 && rect.bottom == 0;
+}
+
+inline D2D1_RECT_F UnionRectF(
+    _In_ const D2D1_RECT_F& first, _In_ const D2D1_RECT_F& second
+) {
+    return {
+        .left   = (std::min)(first.left, second.left),
+        .top    = (std::min)(first.top, second.top),
+        .right  = (std::max)(first.right, second.right),
+        .bottom = (std::max)(first.bottom, second.bottom),
+    };
+}
+
+inline D2D1_RECT_L IntersectRectL(
+    _In_ const D2D1_RECT_L& first, _In_ const D2D1_RECT_L& second
+) {
+    const auto intersection = D2D1_RECT_L{
+        .left   = (std::max)(first.left, second.left),
+        .top    = (std::max)(first.top, second.top),
+        .right  = (std::min)(first.right, second.right),
+        .bottom = (std::min)(first.bottom, second.bottom),
+    };
+
+    if (intersection.left >= intersection.right || intersection.top >= intersection.bottom) {
+        return {};
+    }
+
+    return intersection;
 }
 
 template <class T>

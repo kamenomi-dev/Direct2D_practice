@@ -325,15 +325,63 @@ class VisualContext {
 
     _Success_(
         return == S_OK
-    ) HRESULT BeginDraw(const RECT& invalidRect = {}) {
+    ) HRESULT BeginDraw() {
         if (!_directCompositionSurface) {
             return E_FAIL;
         }
 
         POINT                offset;
         ComPtr<IDXGISurface> dxgiSurface;
-        if (FAILED(_directCompositionSurface->BeginDraw(&invalidRect, IID_PPV_ARGS(&dxgiSurface), &offset))) {
+
+        if (FAILED(_directCompositionSurface->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset))) {
             return E_FAIL;
+        }
+
+        const auto dpi = (float_t)GetDpiForWindow(_window);
+
+        D2D1_BITMAP_PROPERTIES1 props{};
+        props.pixelFormat   = {DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED};
+        props.dpiX          = dpi;
+        props.dpiY          = dpi;
+        props.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
+
+        ComPtr<ID2D1Bitmap1> target;
+        if (FAILED(_deviceContext->CreateBitmapFromDxgiSurface(dxgiSurface.Get(), &props, &target))) {
+            _directCompositionSurface->EndDraw();
+            return E_FAIL;
+        }
+
+        _deviceContext->SetTarget(target.Get());
+        _deviceContext->SetDpi(dpi, dpi);
+        _deviceContext->BeginDraw();
+
+        const float k = 96.0f / dpi;
+        _deviceContext->SetTransform(D2D1::Matrix3x2F::Translation((float_t)offset.x * k, (float_t)offset.y * k));
+
+        // const D2D1_RECT_F rc = D2D1::RectF(0.0f, 0.0f, (float_t)_surfaceSize.width * k, (float_t)_surfaceSize.height * k);
+        return S_OK;
+    }
+
+    _Success_(
+        return == S_OK
+    ) HRESULT BeginDraw(const RECT& invalidRect) {
+        if (!_directCompositionSurface) {
+            return E_FAIL;
+        }
+
+        POINT                offset;
+        ComPtr<IDXGISurface> dxgiSurface;
+
+        if (Direct2D::IsEmpty(invalidRect)) {
+            if (FAILED(_directCompositionSurface->BeginDraw(nullptr, IID_PPV_ARGS(&dxgiSurface), &offset))) {
+                return E_FAIL;
+            }
+        } else {
+            Direct2D::IntersectRectL(invalidRect, {0, 0, (int32_t)_surfaceSize.width, (int32_t)_surfaceSize.height});
+
+            if (FAILED(_directCompositionSurface->BeginDraw(&invalidRect, IID_PPV_ARGS(&dxgiSurface), &offset))) {
+                return E_FAIL;
+            }
         }
 
         const auto dpi = (float_t)GetDpiForWindow(_window);

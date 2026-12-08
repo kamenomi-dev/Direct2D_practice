@@ -22,17 +22,22 @@ struct SharedWindowProperties {
 class Window final : public Component {
   public:
     Window() = delete;
-    Window(Direct2D_UI::BaseWindow* logicWindow) : _logicWindow(logicWindow) {};
+    explicit Window(IWindow* logicWindow) : _logicWindow(logicWindow) {};
 
     bool IsMaximized() const { return _windowProperties.WindowFrameState == SIZE_MAXIMIZED; }
 
-    D2D1_POINT_2F GetAbsolutePosition() final { return {0, 0}; };
+    D2D1_POINT_2F GetAbsolutePosition() override { return {0, 0}; };
 
     static D2D1::ColorF& GetTextColor() { return ThemeManager::GetSingleton().GetTheme().text_color; }
     static D2D1::ColorF& GetCaptionColor() { return ThemeManager::GetSingleton().GetTheme().caption_color; }
     static D2D1::ColorF& GetBackgroundColor() { return ThemeManager::GetSingleton().GetTheme().background_color; }
 
-    HWND GetRenderTargetWindow() { return _windowProperties.WindowHandle; };
+    HWND GetRenderTargetWindow() {
+        if (_logicWindow) {
+            return _logicWindow->GetWindow();
+        }
+        return nullptr;
+    };
 
     void SetSize(
         const D2D1_SIZE_F& size
@@ -45,7 +50,7 @@ class Window final : public Component {
     ) override {
         const auto transRect = Direct2D::RectFToL(rect);
         if (const auto window = GetRenderTargetWindow()) {
-            InvalidateRect(window, &transRect, FALSE);
+            _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&transRect);
         }
     }
 
@@ -88,7 +93,7 @@ class Window final : public Component {
         _nativeBrush.SetColor(GetTextColor());
         Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        graphics.DrawText(_windowProperties.Title, rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
+        graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
 
         rect.right -= 3 * Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
 
@@ -144,6 +149,10 @@ class Window final : public Component {
         }
 
         if (const auto* mouseEvent = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
+            if (mouseEvent->status.hittest_result != HTCLIENT || _mouseStatus.hittest_result != HTCLIENT) {
+                _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, NULL);
+            }
+
             _mouseStatus = mouseEvent->status;
         }
 
@@ -152,7 +161,7 @@ class Window final : public Component {
 
   private:
     MouseStatus _mouseStatus;
-    BaseWindow* _logicWindow;
+    IWindow*    _logicWindow;
 
   private:
     friend class Direct2D_UI::BaseWindow;

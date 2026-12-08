@@ -5,7 +5,6 @@
 #include "direct2d/render.h"
 #include "direct2d/theme_manager.h"
 #include "direct2d/resource_manager.h"
-#include "components/window.h"
 
 #include <bitset>
 #include <chrono>
@@ -13,6 +12,25 @@
 #include <unordered_map>
 #include <d2d1.h>
 #include <Windows.h>
+
+enum class IWindow_NotifyMessage : uint8_t {
+    InvalidateRectangle = 0,
+};
+
+class IWindow {
+  public:
+    IWindow()          = default;
+    virtual ~IWindow() = default;
+
+    virtual HWND          GetWindow() const         = 0;
+    virtual D2D1_SIZE_U   GetWindowSize() const     = 0;
+    virtual D2D1_POINT_2L GetWindowPosition() const = 0;
+    virtual std::wstring  GetWindowTitle() const    = 0;
+
+    virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
+};
+
+#include "components/window.h"
 
 namespace Direct2D_UI {
 struct MouseStatus {
@@ -40,7 +58,7 @@ inline Components::MouseStatus TranslateMouseStatus(
     return *(const Components::MouseStatus*)(const void*)&status;
 }
 
-class BaseWindow {
+class BaseWindow : public IWindow {
   public:
     inline static std::wstring WindowClassName = L"Direct2D_window";
 
@@ -50,7 +68,7 @@ class BaseWindow {
 
   public:
     BaseWindow() : _componentRoot(this) {}
-    virtual ~BaseWindow() {
+    ~BaseWindow() override {
         if (!_InstanceMap.empty()) {
             return;
         }
@@ -58,14 +76,13 @@ class BaseWindow {
         UnregisterClassW(WindowClassName.c_str(), _Instance);
     }
 
-    HWND  GetWindowHandle() const { return _window; }
-    auto& GetWindowTitle() const { return _componentRoot._windowProperties.Title; }
-
-    auto& GetSize() const { return _windowSize; }
-    auto& GetAbsolutePosition() const { return _windowPosition; }
+    HWND          GetWindow() const override { return _window; }
+    D2D1_SIZE_U   GetWindowSize() const override { return _windowSize; }
+    D2D1_POINT_2L GetWindowPosition() const override { return _windowPosition; }
+    std::wstring  GetWindowTitle() const override { return _componentRoot._windowProperties.Title; }
 
     bool SetSize(
-        D2D_SIZE_U size
+        D2D1_SIZE_U size
     ) {
         if (SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
             _windowSize = size;
@@ -127,15 +144,27 @@ class BaseWindow {
             WindowClassName.c_str(),
             GetWindowTitle().c_str(),
             WS_OVERLAPPEDWINDOW & ~WS_SYSMENU,
-            GetAbsolutePosition().x,
-            GetAbsolutePosition().y,
-            GetSize().width,
-            GetSize().height,
+            GetWindowPosition().x,
+            GetWindowPosition().y,
+            GetWindowSize().width,
+            GetWindowSize().height,
             nullptr,
             nullptr,
             _Instance,
             (void*)this
         );
+    }
+
+    void Notify(
+        IWindow_NotifyMessage message, WPARAM _, LPARAM data
+    ) override {
+        if (message == IWindow_NotifyMessage::InvalidateRectangle) {
+            if (data) {
+                return InvalidateRect(*(D2D1_RECT_F*)data);
+            }
+
+            InvalidateRect();
+        }
     }
 
   public:
@@ -153,17 +182,51 @@ class BaseWindow {
     ) {
         _isImmediatelyRender = isImmediate;
         if (isImmediate) {
+            if (_timerId) {
+                KillTimer(_window, _timerId);
+            }
+
             ::InvalidateRect(_window, nullptr, FALSE);
             ::UpdateWindow(_window);
+            return;
         }
+
+        SetTimer(_window, _timerId, 16, NULL);
     }
 
-    void InvalidateRect() {}
-
-    void Render(
-        const RECT& invalidRect = {}
+    void InvalidateRect(
+        D2D1_RECT_F invalidRect = {}
     ) {
-        _visualContext.BeginDraw(invalidRect);
+        if (Direct2D::IsEmpty(invalidRect)) {
+            invalidRect.right  = (float_t)GetWindowSize().width;
+            invalidRect.bottom = (float_t)GetWindowSize().height;
+        }
+
+        Direct2D::UnionRectF(_dirtyRect, invalidRect);
+
+        if (_isImmediatelyRender) {
+            Render();
+            return;
+        }
+
+        _isDirty = true;
+    }
+
+    void Render() {
+        HRESULT result = S_OK;
+        if (_isDirty) {
+            result     = _visualContext.BeginDraw(Direct2D::RectFToL(_dirtyRect));
+            _dirtyRect = {};
+            _isDirty   = false;
+        } else {
+            result = _visualContext.BeginDraw();
+        }
+
+        if (FAILED(result)) {
+            // What the hell?!
+            abort();
+            return;
+        }
         auto& graphics = _visualContext.GetGraphics();
         graphics.Clear();
 
@@ -173,10 +236,10 @@ class BaseWindow {
 
         graphics.SetTransform(D2D1::Matrix3x2F::Identity());
 
-        auto status = _visualContext.EndDraw();
+        result = _visualContext.EndDraw();
         _visualContext.Commit();
 
-        if (FAILED(status) || status == D2DERR_RECREATE_TARGET) {
+        if (FAILED(result) || result == D2DERR_RECREATE_TARGET) {
             _visualContext.DetachWindow();
             _visualContext.AttachWindow(_window);
 
@@ -191,7 +254,7 @@ class BaseWindow {
     ) {
         const auto borderSize = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
 
-        if (position.x <= borderSize || position.x >= (int)GetSize().width - borderSize) {
+        if (position.x <= borderSize || position.x >= (int)GetWindowSize().width - borderSize) {
             return false;
         }
 
@@ -202,7 +265,7 @@ class BaseWindow {
 
         if (const auto captionHight = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.0 * _currentDpi; position.y <= captionHight) {
             const auto buttonWidth = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.0 * _currentDpi;
-            const auto relatedLeft = GetSize().width - 3 * buttonWidth;
+            const auto relatedLeft = GetWindowSize().width - 3 * buttonWidth;
             if (relatedLeft + 2 * buttonWidth <= position.x) {
                 result = HTCLOSE;
                 return true;
@@ -257,8 +320,6 @@ class BaseWindow {
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
             _componentRoot.MessageProcedure(&event);
-
-            InvalidateRect(_window, nullptr, FALSE);
             return true;
         };
 
@@ -298,8 +359,6 @@ class BaseWindow {
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
             _componentRoot.MessageProcedure(&event);
-
-            InvalidateRect(_window, NULL, FALSE);
             return true;
         }
 
@@ -343,6 +402,8 @@ class BaseWindow {
         result = NULL;
 
         if (message == WM_CREATE) {
+            SwitchRenderMode(true);
+
             _componentRoot._windowProperties.WindowHandle = _window;
 
             UpdateWindowDpi(GetDpiForWindow(_window));
@@ -371,9 +432,12 @@ class BaseWindow {
             _windowMaximized = wParam == SIZE_MAXIMIZED;
 
             _visualContext.CreateSurface(_windowSize);
-            InvalidateRect(_window, nullptr, FALSE);
-            UpdateWindow(_window);
-            _visualContext.Commit();
+            _dirtyRect = {};
+            InvalidateRect();
+
+            if (_isImmediatelyRender) {
+                _visualContext.Commit();
+            }
             return true;
         }
 
@@ -389,18 +453,26 @@ class BaseWindow {
             SetWindowPos(_window, nullptr, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
 
             Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
-            InvalidateRect(_window, nullptr, FALSE);
+            InvalidateRect();
             return true;
         }
 
         if (message == WM_SETTINGCHANGE && lParam != NULL && wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0) {
             ThemeManager::GetSingleton().SynchronizeThemeFromSystem();
-            InvalidateRect(_window, nullptr, FALSE);
+            InvalidateRect();
         }
 
         if (message == WM_PAINT) {
+            if (_isImmediatelyRender) {
+                Render();
+            }
+
             ValidateRect(_window, nullptr);
             return true;
+        }
+
+        if (message == WM_TIMER && wParam == _timerId) {
+            Render();
         }
 
         if (HitTestMessageProcedure(message, wParam, lParam, result)) {
@@ -414,7 +486,7 @@ class BaseWindow {
         return false;
     }
 
-    static bool CALLBACK WindowMarginProcesdure(
+    static bool CALLBACK WindowMarginProcedure(
         HWND window, UINT message, WPARAM wParam, LPARAM lParam, _Out_ LRESULT& result
     ) {
         result = NULL;
@@ -485,7 +557,7 @@ class BaseWindow {
         }
 
         LRESULT procedureResult = NULL;
-        if (WindowMarginProcesdure(window, message, wParam, lParam, procedureResult)) {
+        if (WindowMarginProcedure(window, message, wParam, lParam, procedureResult)) {
             return procedureResult;
         }
 
@@ -511,8 +583,12 @@ class BaseWindow {
     }
 
   private:
-    HWND _window              = nullptr;
-    bool _isImmediatelyRender = true;
+    HWND _window = nullptr;
+
+    bool        _isDirty             = false;
+    uint32_t    _timerId             = 114514;
+    D2D1_RECT_F _dirtyRect           = {};
+    bool        _isImmediatelyRender = true;
 
     uint32_t      _currentDpi      = 96;
     bool          _windowMaximized = false;
