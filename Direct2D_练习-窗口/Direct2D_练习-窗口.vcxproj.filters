@@ -51,7 +51,7 @@
     <ClInclude Include="win32_utils\theme.h">
       <Filter>头文件</Filter>
     </ClInclude>
-    <ClInclude Include="direct3d\entry.h">
+    <ClInclude Include="direct_x.h">
       <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>

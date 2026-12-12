@@ -27,6 +27,8 @@ class IWindow {
     virtual D2D1_POINT_2L GetWindowPosition() const = 0;
     virtual std::wstring  GetWindowTitle() const    = 0;
 
+    virtual bool IsMaximized() const = 0;
+
     virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
 };
 
@@ -67,7 +69,7 @@ class BaseWindow : public IWindow {
     inline static std::unordered_map<HWND, BaseWindow*> _InstanceMap{};
 
   public:
-    BaseWindow() : _componentRoot(this) {}
+    BaseWindow() : _windowMinSize({400, 300}), _componentRoot(this) {}
     ~BaseWindow() override {
         if (!_InstanceMap.empty()) {
             return;
@@ -79,29 +81,50 @@ class BaseWindow : public IWindow {
     HWND          GetWindow() const override { return _window; }
     D2D1_SIZE_U   GetWindowSize() const override { return _windowSize; }
     D2D1_POINT_2L GetWindowPosition() const override { return _windowPosition; }
-    std::wstring  GetWindowTitle() const override { return _componentRoot._windowProperties.Title; }
+    std::wstring  GetWindowTitle() const override { return _windowTitle; }
 
-    bool SetSize(
+    bool IsMaximized() const override { return _isWindowMaximized; }
+
+    bool SetWindowSize(
         D2D1_SIZE_U size
     ) {
-        if (SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
+        if (_window && SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
             _windowSize = size;
-            _componentRoot.SetSize(Direct2D::SizeUToF(size));
+            _componentRoot.SetComponentSize(Direct2D::SizeUToF(size));
             return true;
         }
 
         return false;
     }
-    bool SetRelativePosition(
+    bool SetWindowPosition(
         D2D_POINT_2L position
     ) {
-        if (SetWindowPos(_window, nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER)) {
+        if (_window && SetWindowPos(_window, nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER)) {
             _windowPosition = position;
             return true;
         }
 
         return false;
     }
+
+    bool SetWindowTitle(
+        const std::wstring& title
+    ) {
+        if (_window) {
+            return SetWindowTextW(_window, title.c_str());
+        }
+
+        _windowTitle = title;
+        InvalidateRect();
+        return true;
+    }
+
+    void SetWindowMinSize(
+        const D2D1_SIZE_U& size
+    ) {
+        _windowMinSize = size;
+        SetWindowSize({.width = (std::max)(GetWindowSize().width, size.width), .height = (std::max)(GetWindowSize().height, size.height)});
+    };
 
     auto& GetMousePosition() const { return _mouse.position; }
 
@@ -110,9 +133,9 @@ class BaseWindow : public IWindow {
     void Initialize(
         HINSTANCE instance, std::wstring title = L"Untitled Window 1", D2D1_POINT_2L position = {0, 0}, D2D1_SIZE_U size = {800, 600}
     ) {
-        _componentRoot._windowProperties = {.Title = title};
-        _windowPosition                  = position;
-        _windowSize                      = size;
+        _windowTitle    = title;
+        _windowPosition = position;
+        _windowSize     = size;
 
         static ATOM classAtom = NULL;
         if (classAtom != NULL) {
@@ -191,7 +214,7 @@ class BaseWindow : public IWindow {
             return;
         }
 
-        SetTimer(_window, _timerId, 16, NULL);
+        SetTimer(_window, _timerId, 16, nullptr);
     }
 
     void InvalidateRect(
@@ -213,7 +236,7 @@ class BaseWindow : public IWindow {
     }
 
     void Render() {
-        HRESULT result = S_OK;
+        auto result = S_OK;
         if (_isDirty) {
             result     = _visualContext.BeginDraw(Direct2D::RectFToL(_dirtyRect));
             _dirtyRect = {};
@@ -243,7 +266,7 @@ class BaseWindow : public IWindow {
             _visualContext.DetachWindow();
             _visualContext.AttachWindow(_window);
 
-            Components::ComponentRenderTargetUpdatedEvent event_{Components::EventTypes::RenderTargetUpdated};
+            Components::ComponentReloadResourceEvent event_{Components::EventTypes::ReloadResource};
             event_.graphics = &graphics;
             _componentRoot.MessageProcedure(&event_);
         }
@@ -251,14 +274,14 @@ class BaseWindow : public IWindow {
 
     bool NativeHitTest(
         const POINT& position, LRESULT& result
-    ) {
+    ) const {
         const auto borderSize = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
 
         if (position.x <= borderSize || position.x >= (int)GetWindowSize().width - borderSize) {
             return false;
         }
 
-        if (!_windowMaximized && position.y <= borderSize) {
+        if (!_isWindowMaximized && position.y <= borderSize) {
             result = HTTOP;
             return true;
         }
@@ -385,7 +408,7 @@ class BaseWindow : public IWindow {
 
         if (message == WM_NCLBUTTONUP) {
             if (wParam == HTREDUCE) ShowWindow(_window, SW_MINIMIZE);
-            if (wParam == HTZOOM) ShowWindow(_window, _windowMaximized ? SW_RESTORE : SW_MAXIMIZE);
+            if (wParam == HTZOOM) ShowWindow(_window, _isWindowMaximized ? SW_RESTORE : SW_MAXIMIZE);
             if (wParam == HTCLOSE) DestroyWindow(_window);
         }
 
@@ -404,15 +427,13 @@ class BaseWindow : public IWindow {
         if (message == WM_CREATE) {
             SwitchRenderMode(true);
 
-            _componentRoot._windowProperties.WindowHandle = _window;
-
             UpdateWindowDpi(GetDpiForWindow(_window));
             Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
 
             _visualContext.AttachWindow(_window);
             InitializeComponents();
 
-            Components::ComponentRenderTargetUpdatedEvent event{Components::EventTypes::RenderTargetUpdated};
+            Components::ComponentReloadResourceEvent event{Components::EventTypes::ReloadResource};
             event.graphics = &_visualContext.GetGraphics();
             _componentRoot.MessageProcedure(&event);
             return true;
@@ -423,13 +444,26 @@ class BaseWindow : public IWindow {
             return true;
         }
 
+        if (message == WM_SETTEXT) {
+            _windowTitle = (const wchar_t*)lParam;
+            InvalidateRect();
+            return true;
+        }
+
+        if (message == WM_GETMINMAXINFO && !Direct2D::IsEmpty(_windowMinSize)) {
+            auto* info             = (MINMAXINFO*)lParam;
+            info->ptMinTrackSize.x = _windowMinSize.width;
+            info->ptMinTrackSize.y = _windowMinSize.height;
+            return true;
+        }
+
         if (message == WM_SIZE) {
             auto size   = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
             _windowSize = size;
 
             _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
-            _componentRoot.SetSize({.width = (float)size.width, .height = (float)size.height});
-            _windowMaximized = wParam == SIZE_MAXIMIZED;
+            _componentRoot.SetComponentSize({.width = (float)size.width, .height = (float)size.height});
+            _isWindowMaximized = wParam == SIZE_MAXIMIZED;
 
             _visualContext.CreateSurface(_windowSize);
             _dirtyRect = {};
@@ -590,10 +624,12 @@ class BaseWindow : public IWindow {
     D2D1_RECT_F _dirtyRect           = {};
     bool        _isImmediatelyRender = true;
 
-    uint32_t      _currentDpi      = 96;
-    bool          _windowMaximized = false;
-    D2D1_POINT_2L _windowPosition  = {};
-    D2D1_SIZE_U   _windowSize      = {};
+    uint32_t      _currentDpi        = 96;
+    bool          _isWindowMaximized = false;
+    std::wstring  _windowTitle       = {};
+    D2D1_SIZE_U   _windowSize        = {};
+    D2D1_SIZE_U   _windowMinSize     = {};
+    D2D1_POINT_2L _windowPosition    = {};
 
     Direct2D::VisualContext _visualContext;
     Components::Window      _componentRoot;

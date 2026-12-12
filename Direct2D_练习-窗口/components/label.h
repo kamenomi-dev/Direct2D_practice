@@ -1,18 +1,19 @@
-#pragma once
+﻿#pragma once
 #include "component.h"
+#include "../direct2d/dwrite.h"
 #include "../direct2d/resource_manager.h"
 
 namespace Direct2D_UI::Components {
 // Notice: 这里的标签组件实现基于 TextLayout，所以说，如果更改了文本内容，需要重新设置样式的。
 class DurableLabel : public Component {
   public:
-    DurableLabel()  = default;
-    ~DurableLabel() = default;
+    DurableLabel()           = default;
+    ~DurableLabel() override = default;
 
     void OnCreate(
         Direct2D::Graphics& graphics
     ) override {
-        Direct2D::DWriteFactory::GetInstance().CreateTextLayout(_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetSize(), _layout);
+        _layout = DWrite::TextLayout{_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetComponentSize()};
         graphics.CreateSolidColorBrush(D2D1::ColorF::White, _textBrush);
     };
     void OnDiscard() override { _layout.Discard(); };
@@ -32,7 +33,7 @@ class DurableLabel : public Component {
         _layout.Discard();
 
         _content = newContent;
-        Direct2D::DWriteFactory::GetInstance().CreateTextLayout(_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetSize(), _layout);
+        _layout  = DWrite::TextLayout{_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetComponentSize()};
     }
 
     void SetTextColor(
@@ -72,7 +73,7 @@ class DurableLabel : public Component {
     auto GetTextColor() const { return _textBrush.GetColor(); }
 
   private:
-    Direct2D::TextLayout      _layout;
+    DWrite::TextLayout        _layout;
     Direct2D::SolidColorBrush _textBrush;
     std::wstring              _content;
 };

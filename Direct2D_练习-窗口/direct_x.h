@@ -1,27 +1,30 @@
 #pragma once
 #include <cassert>
-#include <windows.h>
-#include <d3d11.h>
-#include <d2d1_1.h>
+#include <d3d11_4.h>
+#include <d2d1_3.h>
+#include <dwrite_3.h>
+#include <Windows.h>
+
 #include <dcomp.h>
 #include <wrl/client.h>
 
+#pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
-#pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dcomp.lib")
+#pragma comment(lib, "Dwrite.lib")
 
 using Microsoft::WRL::ComPtr;
 
 namespace Direct2D_UI::Internal {
-class DirectComposition final {
+class Backend final {
   public:
     static auto& GetInstance() {
-        static DirectComposition factory{};
+        static Backend factory{};
         return factory;
     }
 
-    DirectComposition() {
+    Backend() {
         _lastError = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &_d3dDevice, nullptr, nullptr);
         assert(_lastError == S_OK);
 
@@ -36,9 +39,14 @@ class DirectComposition final {
 
         _lastError = DCompositionCreateDevice3(_dxgiDevice.Get(), IID_PPV_ARGS(&_directComposition));
         assert(_lastError == S_OK);
+
+        // ---
+
+        _lastError = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory3), &_dwriteFactory);
+        assert(_lastError == S_OK);
     }
 
-    ~DirectComposition() {
+    ~Backend() {
         if (_directComposition) {
             _directComposition->Commit();
             _directComposition->WaitForCommitCompletion();
@@ -48,12 +56,16 @@ class DirectComposition final {
     auto& GetDirectComposition() { return _directComposition; }
     auto& GetDirect2dDevice() { return _d2dDevice; }
 
+    auto& GetDWriteFactory() { return _dwriteFactory; }
+
   private:
     ComPtr<ID3D11Device>        _d3dDevice;
     ComPtr<IDXGIDevice>         _dxgiDevice;
     ComPtr<ID2D1Factory1>       _d2dFactory;
     ComPtr<ID2D1Device>         _d2dDevice;
     ComPtr<IDCompositionDevice> _directComposition;
-    HRESULT                     _lastError = S_OK;
+
+    ComPtr<IDWriteFactory3> _dwriteFactory;
+    HRESULT                 _lastError = S_OK;
 };
 } // namespace Direct2D_UI::Internal

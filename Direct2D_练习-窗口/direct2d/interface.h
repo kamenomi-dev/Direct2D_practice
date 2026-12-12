@@ -58,6 +58,12 @@ inline bool IsEmpty(
 }
 
 inline bool IsEmpty(
+    const D2D1_SIZE_U& size
+) {
+    return size.width == 0 && size.height == 0;
+}
+
+inline bool IsEmpty(
     const D2D1_RECT_F& rect
 ) {
     return rect.left == 0 && rect.top == 0 && rect.right == 0 && rect.bottom == 0;
@@ -96,84 +102,4 @@ inline D2D1_RECT_L IntersectRectL(
 
     return intersection;
 }
-
-template <class T>
-    requires std::is_base_of_v<IUnknown, T>
-class D2DInterface {
-  public:
-    D2DInterface() = default;
-    ~D2DInterface() {
-        if (GetPointer()) {
-            _pointer->Release();
-            _pointer = nullptr;
-        }
-    }
-
-    D2DInterface(const D2DInterface&) = delete;
-    D2DInterface(D2DInterface&&)      = delete;
-
-    bool IsValid() { return _pointer != nullptr && _lastResult == S_OK; }
-
-    auto*   GetPointer() { return _pointer; }
-    auto*&  GetPointerRef() { return _pointer; }
-    HRESULT GetLastResult() const { return _lastResult; }
-
-    template <class U>
-        requires std::is_base_of_v<T, U>
-    _Success_(
-        return
-    ) bool As(_Out_ D2DInterface<U>& out) {
-        if (GetPointer() == nullptr) {
-            return false;
-        }
-
-        D2DInterface<U> transferredOut;
-        if (FAILED(GetPointer()->QueryInterface(IID_PPV_ARGS(&transferredOut.GetPointerRef())))) {
-            return false;
-        }
-
-        transferredOut.Move(out);
-        return true;
-    }
-
-    virtual void AddRef(
-        _Out_ D2DInterface<T>& out
-    ) {
-        GetPointer()->AddRef();
-    }
-
-    virtual void Move(
-        D2DInterface<T>& destination
-    ) {
-        destination.SetPointer(GetPointer());
-        destination.SetLastResult(GetLastResult());
-
-        SetPointer(nullptr);
-        SetLastResult(S_OK);
-    }
-
-    void Discard() {
-        if (GetPointer()) {
-            _pointer->Release();
-            _pointer = nullptr;
-        }
-    }
-
-  protected:
-    void SetPointer(
-        T* pointer
-    ) {
-        _pointer = pointer;
-    }
-
-    void SetLastResult(
-        HRESULT result
-    ) {
-        _lastResult = result;
-    }
-
-  private:
-    T*      _pointer    = nullptr;
-    HRESULT _lastResult = S_OK;
-};
 } // namespace Direct2D_UI::Direct2D

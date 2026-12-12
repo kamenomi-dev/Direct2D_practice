@@ -1,155 +1,151 @@
 ﻿#pragma once
 #include "interface.h"
+#include "../direct_x.h"
 
 #include <string>
 #include <dwrite.h>
 #include <dwrite_1.h>
-#pragma comment(lib, "Dwrite.lib")
 
-namespace Direct2D_UI::Direct2D {
-class TextFormat : public D2DInterface<IDWriteTextFormat> {
+namespace Direct2D_UI::DWrite {
+class TextFormat final {
   public:
-    TextFormat()          = default;
-    virtual ~TextFormat() = default;
+    TextFormat()                                 = default;
+    TextFormat(const TextFormat&)                = delete;
+    TextFormat& operator=(const TextFormat&)     = delete;
+    TextFormat(TextFormat&&) noexcept            = default;
+    TextFormat& operator=(TextFormat&&) noexcept = default;
 
-    _Success_(return == true)
-    bool SetTextAlignment(
+    explicit TextFormat(
+        const std::wstring& fontFamily, DWRITE_FONT_WEIGHT weight, DWRITE_FONT_STYLE style, DWRITE_FONT_STRETCH stretch, float_t size
+    ) {
+        _lastError = Internal::Backend::GetInstance().GetDWriteFactory()->CreateTextFormat(fontFamily.c_str(), nullptr, weight, style, stretch, size, L"", &_this);
+        assert(_lastError == S_OK);
+    };
+
+    auto operator&() noexcept { return &_this; }
+         operator bool() const { return _this; }
+
+    auto Get() const { return _this; }
+    auto GetPointer() const { return _this.Get(); }
+    bool IsValid() const { return _this; }
+
+    void Discard() { _this.Reset(); }
+
+    _Success_(return == S_OK)
+    HRESULT SetTextAlignment(
         const DWRITE_TEXT_ALIGNMENT& textAlignment
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetTextAlignment(textAlignment));
-        return true;
+        return _lastError = _this->SetTextAlignment(textAlignment);
     }
 
-    _Success_(return == true)
-    bool SetParagraphAlignment(
+    _Success_(return == S_OK)
+    HRESULT SetParagraphAlignment(
         const DWRITE_PARAGRAPH_ALIGNMENT& paragraphAlignment
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetParagraphAlignment(paragraphAlignment));
-        return true;
+        return _lastError = _this->SetParagraphAlignment(paragraphAlignment);
     }
 
-    _Success_(return == true)
-    bool SetWordWrapping(
+    _Success_(return == S_OK)
+    HRESULT SetWordWrapping(
         const DWRITE_WORD_WRAPPING& wordWrapping
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetWordWrapping(wordWrapping));
-        return true;
+        return _lastError = _this->SetWordWrapping(wordWrapping);
     }
 
   private:
-    friend class DWriteFactory;
-    TextFormat(
-        IDWriteFactory* factory, const std::wstring& fontFamily, DWRITE_FONT_WEIGHT weight, DWRITE_FONT_STYLE style, DWRITE_FONT_STRETCH stretch, float size
-    ) {
-        SetLastResult(factory->CreateTextFormat(fontFamily.c_str(), nullptr, weight, style, stretch, size, L"", &GetPointerRef()));
-    }
+    ComPtr<IDWriteTextFormat> _this;
+    HRESULT                   _lastError = S_OK;
 };
 
-class TextLayout : public D2DInterface<IDWriteTextLayout> {
+class TextLayout final {
   public:
-    TextLayout()          = default;
-    virtual ~TextLayout() = default;
+    TextLayout()                                 = default;
+    TextLayout(const TextLayout&)                = delete;
+    TextLayout& operator=(const TextLayout&)     = delete;
+    TextLayout(TextLayout&&) noexcept            = default;
+    TextLayout& operator=(TextLayout&&) noexcept = default;
 
-    bool SetCharacterSpacing(
-        float leadingSpacing, float trailingSpacing, float minimumAdvanceWidth, const DWRITE_TEXT_RANGE& range
+    explicit TextLayout(
+        const std::wstring& string, _In_ const TextFormat& textFormat, D2D1_SIZE_F maximum
     ) {
-        if (D2DInterface<IDWriteTextLayout1> layout; As<IDWriteTextLayout1>(layout)) {
-            return SUCCEEDED(layout.GetPointer()->SetCharacterSpacing(leadingSpacing, trailingSpacing, minimumAdvanceWidth, range));
+        _lastError = Internal::Backend::GetInstance().GetDWriteFactory()->CreateTextLayout(
+            string.c_str(), (uint32_t)string.size(), textFormat.GetPointer(), maximum.width, maximum.height, &_this
+        );
+        assert(_lastError == S_OK);
+    };
+
+    auto operator&() noexcept { return &_this; }
+         operator bool() const { return _this; }
+
+    auto Get() const { return _this; }
+    auto GetPointer() const { return _this.Get(); }
+    bool IsValid() const { return _this; }
+
+    void Discard() { _this.Reset(); }
+
+    _Success_(return == S_OK)
+    HRESULT SetCharacterSpacing(
+        float_t leadingSpacing, float_t trailingSpacing, float_t minimumAdvanceWidth, const DWRITE_TEXT_RANGE& range
+    ) {
+        if (!IsValid()) {
+            return _lastError = E_FAIL;
         }
 
-        return false;
+        ComPtr<IDWriteTextLayout1> temp;
+        if (FAILED(_this.As(&temp))) {
+            return _lastError = E_NOINTERFACE;
+        }
+
+        return _lastError = temp->SetCharacterSpacing(leadingSpacing, trailingSpacing, minimumAdvanceWidth, range);
     }
 
-    _Success_(return == true)
-    bool SetTextAlignment(
+    _Success_(return == S_OK)
+    HRESULT SetTextAlignment(
         const DWRITE_TEXT_ALIGNMENT& textAlignment
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetTextAlignment(textAlignment));
-        return true;
+        return _lastError = _this->SetTextAlignment(textAlignment);
     }
 
-    _Success_(return == true)
-    bool SetParagraphAlignment(
+    _Success_(return == S_OK)
+    HRESULT SetParagraphAlignment(
         const DWRITE_PARAGRAPH_ALIGNMENT& paragraphAlignment
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetParagraphAlignment(paragraphAlignment));
-        return true;
+        return _lastError = _this->SetParagraphAlignment(paragraphAlignment);
     }
 
-    _Success_(return == true)
-    bool SetWordWrapping(
+    _Success_(return == S_OK)
+    HRESULT SetWordWrapping(
         const DWRITE_WORD_WRAPPING& wordWrapping
     ) {
         if (!IsValid()) {
-            return false;
+            return _lastError = E_FAIL;
         }
 
-        SetLastResult(GetPointer()->SetWordWrapping(wordWrapping));
-        return true;
+        return _lastError = _this->SetWordWrapping(wordWrapping);
     }
 
   private:
-    friend class DWriteFactory;
-    TextLayout(
-        IDWriteFactory1* factory, const std::wstring& string, IDWriteTextFormat* textFormat, D2D1_SIZE_F maximum
-    ) {
-        SetLastResult(factory->CreateTextLayout(string.c_str(), (uint32_t)string.size(), textFormat, maximum.width, maximum.height, &GetPointerRef()));
-    }
+    ComPtr<IDWriteTextLayout> _this;
+    HRESULT                   _lastError = S_OK;
 };
-
-class DWriteFactory final : public D2DInterface<IDWriteFactory1> {
-  public:
-    static auto& GetInstance() {
-        static DWriteFactory factory{};
-        return factory;
-    }
-
-    _Success_(return == true)
-    bool CreateTextFormat(
-        const std::wstring& fontFamily, DWRITE_FONT_WEIGHT weight, DWRITE_FONT_STYLE style, DWRITE_FONT_STRETCH stretch, float size, _Out_ TextFormat& textFormat
-    ) {
-        if (!IsValid()) {
-            return false;
-        }
-
-        TextFormat{GetPointer(), fontFamily, weight, style, stretch, size}.Move(textFormat);
-        return true;
-    }
-
-    _Success_(return == true)
-    bool CreateTextLayout(
-        const std::wstring& string, _In_ TextFormat& textFormat, D2D1_SIZE_F maximum, _Out_ TextLayout& textLayout
-    ) {
-        if (!IsValid() && !textFormat.IsValid()) {
-            return false;
-        }
-
-        TextLayout{GetPointer(), string, textFormat.GetPointer(), maximum}.Move(textLayout);
-        return true;
-    }
-
-  private:
-    DWriteFactory() { SetLastResult(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory1), (IUnknown**)&GetPointerRef())); }
-    ~DWriteFactory() = default;
-};
-} // namespace Direct2D_UI::Direct2D
+} // namespace Direct2D_UI::DWrite

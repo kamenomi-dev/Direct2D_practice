@@ -1,5 +1,6 @@
 ﻿#pragma once
-#include "../direct3d/entry.h"
+
+#include "../direct_x.h"
 #include "interface.h"
 #include "dwrite.h"
 
@@ -9,41 +10,6 @@
 #pragma comment(lib, "dwmapi.lib")
 
 namespace Direct2D_UI::Direct2D {
-template <class T>
-    requires std::is_base_of_v<ID2D1Resource, T>
-class D2DResource : public D2DInterface<T> {
-  protected:
-    using D2DInterface<T>::SetLastResult;
-
-  public:
-    D2DResource() = default;
-    explicit D2DResource(
-        ID2D1HwndRenderTarget* target
-    ) {
-        if (target == nullptr) {
-            SetLastResult(E_INVALIDARG);
-        }
-
-        _renderTarget = target;
-        SetLastResult(S_OK);
-    }
-
-    void Move(
-        D2DResource& destination
-    ) {
-        __super::Move(destination);
-        destination._renderTarget = _renderTarget;
-
-        _renderTarget = nullptr;
-    }
-
-  protected:
-    auto* GetRenderTarget() { return _renderTarget; }
-
-  private:
-    ID2D1HwndRenderTarget* _renderTarget = nullptr;
-};
-
 class SolidColorBrush {
   public:
     SolidColorBrush()                                      = default;
@@ -70,6 +36,7 @@ class SolidColorBrush {
     auto operator&() noexcept { return &_this; }
          operator bool() const { return _this; }
 
+    auto Get() const { return _this; }
     auto GetPointer() const { return _this.Get(); }
     bool IsValid() const { return _this; }
 
@@ -99,7 +66,6 @@ class SolidColorBrush {
     ComPtr<ID2D1SolidColorBrush> _this;
 };
 
-// Todo: Graphics 构造问题
 class Graphics {
   public:
     Graphics()                               = default;
@@ -111,7 +77,7 @@ class Graphics {
     explicit Graphics(const ComPtr<ID2D1DeviceContext>& deviceContext) : _this(deviceContext) {};
 
     explicit operator bool() { return _this; }
-    bool     IsValid() { return _this; }
+    bool     IsValid() const { return _this; }
 
     auto& GetDeviceContext() { return _this; }
 
@@ -119,7 +85,7 @@ class Graphics {
 
     _Success_(
         return == true
-    ) bool Clear() {
+    ) bool Clear() const {
         if (!IsValid()) {
             return false;
         }
@@ -131,7 +97,7 @@ class Graphics {
     _Success_(return == true)
     bool Clear(
         const D2D1::ColorF& color
-    ) {
+    ) const {
         if (!IsValid()) {
             return false;
         }
@@ -164,7 +130,7 @@ class Graphics {
     }
 
     _Success_(return == true)
-    bool SetTransform(const D2D1_MATRIX_3X2_F& matrix) {
+    bool SetTransform(const D2D1_MATRIX_3X2_F& matrix)const {
         if (!IsValid()) {
             return false;
         }
@@ -176,7 +142,7 @@ class Graphics {
     _Success_(return == true)
     bool PushAxisAlignedClip(
         const D2D1_RECT_F& rect
-    ) {
+    )const {
         if (!IsValid()) {
             return false;
         }
@@ -187,7 +153,7 @@ class Graphics {
 
     _Success_(
         return == true
-    ) bool PopAxisAlignedClip() {
+    ) bool PopAxisAlignedClip() const {
         if (!IsValid()) {
             return false;
         }
@@ -198,8 +164,8 @@ class Graphics {
 
     _Success_(return == true)
     bool FillRectangle(
-        const D2D1_RECT_F& rect, _In_ SolidColorBrush& brush
-    ) {
+        const D2D1_RECT_F& rect, _In_ const SolidColorBrush& brush
+    ) const {
         if (!IsValid() || !brush) {
             return false;
         }
@@ -210,20 +176,20 @@ class Graphics {
 
     _Success_(return == true)
     bool DrawText(
-        _In_ const std::wstring& text, _In_ const D2D1_RECT_F& rect, _In_ TextFormat& format, _In_ SolidColorBrush& brush
-    ) {
-        if (!format.IsValid() || !brush.IsValid()) {
+        _In_ const std::wstring& text, _In_ const D2D1_RECT_F& rect, _In_ const DWrite::TextFormat& format, _In_ const SolidColorBrush& brush
+    ) const {
+        if (!format || !brush) {
             return false;
         }
 
-        _this->DrawTextW(text.c_str(), (uint32_t)text.length(), format.GetPointer(), rect, brush.GetPointer());
+        _this->DrawText(text.c_str(), (uint32_t)text.length(), format.GetPointer(), rect, brush.GetPointer());
         return true;
     }
 
     _Success_(return == true)
     bool DrawTextLayout(
-        const D2D1_POINT_2F& position, _In_ TextLayout& layout, _In_ const SolidColorBrush& brush
-    ) {
+        const D2D1_POINT_2F& position,const  _In_ DWrite::TextLayout& layout, _In_ const SolidColorBrush& brush
+    ) const{
         if (!IsValid() || !layout.IsValid() || !brush.IsValid()) {
             return false;
         }
@@ -244,10 +210,10 @@ class VisualContext {
 
     _Success_(
         return == S_OK
-    )  HRESULT AttachWindow(
+    ) HRESULT AttachWindow(
         HWND window
     ) {
-        auto& dcomp = Internal::DirectComposition::GetInstance();
+        auto& dcomp = Internal::Backend::GetInstance();
         _lastError  = dcomp.GetDirect2dDevice()->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &_deviceContext);
         if (FAILED(_lastError)) {
             return _lastError;
@@ -288,7 +254,7 @@ class VisualContext {
             return E_UNEXPECTED;
         }
 
-        auto& dcomp = Internal::DirectComposition::GetInstance();
+        auto& dcomp = Internal::Backend::GetInstance();
         _directCompositionTarget.Reset();
         _directCompositionVisual.Reset();
         _directCompositionSurface.Reset();
@@ -306,7 +272,7 @@ class VisualContext {
     )  HRESULT CreateSurface(
         const D2D1_SIZE_U& size
     ) {
-        const auto&                  dcomp = Internal::DirectComposition::GetInstance().GetDirectComposition();
+        const auto&                  dcomp = Internal::Backend::GetInstance().GetDirectComposition();
         ComPtr<IDCompositionSurface> surface;
         _lastError = dcomp->CreateSurface(size.width, size.height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surface);
         if (FAILED(_lastError)) {
@@ -325,7 +291,7 @@ class VisualContext {
 
     _Success_(
         return == S_OK
-    ) HRESULT BeginDraw() {
+    ) HRESULT BeginDraw() const {
         if (!_directCompositionSurface) {
             return E_FAIL;
         }
@@ -364,7 +330,7 @@ class VisualContext {
 
     _Success_(
         return == S_OK
-    ) HRESULT BeginDraw(const RECT& invalidRect) {
+    ) HRESULT BeginDraw(RECT invalidRect) {
         if (!_directCompositionSurface) {
             return E_FAIL;
         }
@@ -377,7 +343,7 @@ class VisualContext {
                 return E_FAIL;
             }
         } else {
-            Direct2D::IntersectRectL(invalidRect, {0, 0, (int32_t)_surfaceSize.width, (int32_t)_surfaceSize.height});
+            invalidRect = Direct2D::IntersectRectL(invalidRect, {0, 0, (int32_t)_surfaceSize.width, (int32_t)_surfaceSize.height});
 
             if (FAILED(_directCompositionSurface->BeginDraw(&invalidRect, IID_PPV_ARGS(&dxgiSurface), &offset))) {
                 return E_FAIL;
@@ -405,7 +371,10 @@ class VisualContext {
         const float k = 96.0f / dpi;
         _deviceContext->SetTransform(D2D1::Matrix3x2F::Translation((float_t)offset.x * k, (float_t)offset.y * k));
 
-        // const D2D1_RECT_F rc = D2D1::RectF(0.0f, 0.0f, (float_t)_surfaceSize.width * k, (float_t)_surfaceSize.height * k);
+        /*
+         *  Todo: Supports High-DPI monitor.
+         *  Code: const D2D1_RECT_F rc = D2D1::RectF(0.0f, 0.0f, (float_t)_surfaceSize.width * k, (float_t)_surfaceSize.height * k);
+         */
         return S_OK;
     }
 
@@ -422,7 +391,7 @@ class VisualContext {
     _Success_(
         return == S_OK
     ) HRESULT Commit() const {
-        return Internal::DirectComposition::GetInstance().GetDirectComposition()->Commit();
+        return Internal::Backend::GetInstance().GetDirectComposition()->Commit();
     }
 
     HRESULT     _lastError   = S_OK;

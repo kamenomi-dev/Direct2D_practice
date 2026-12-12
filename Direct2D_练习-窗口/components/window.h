@@ -1,69 +1,14 @@
-#pragma once
+﻿#pragma once
 #include "component.h"
 #include "../direct2d/theme_manager.h"
 
 #include <string>
 
-namespace Direct2D_UI {
-class BaseWindow;
-}
-
 namespace Direct2D_UI::Components {
-struct SharedWindowProperties {
-    HWND         WindowHandle = nullptr;
-    std::wstring Title;
-    UINT         WindowFrameState = SIZE_RESTORED; // using as SIZE_
-
-    D2D1::ColorF TextColor       = {0xFFFFFF, 1.f};
-    D2D1::ColorF CaptionColor    = {0x252527, 1.f};
-    D2D1::ColorF BackgroundColor = {0x28282B, 1.f};
-};
-
 class Window final : public Component {
   public:
     Window() = delete;
     explicit Window(IWindow* logicWindow) : _logicWindow(logicWindow) {};
-
-    bool IsMaximized() const { return _windowProperties.WindowFrameState == SIZE_MAXIMIZED; }
-
-    D2D1_POINT_2F GetAbsolutePosition() override { return {0, 0}; };
-
-    static D2D1::ColorF& GetTextColor() { return ThemeManager::GetSingleton().GetTheme().text_color; }
-    static D2D1::ColorF& GetCaptionColor() { return ThemeManager::GetSingleton().GetTheme().caption_color; }
-    static D2D1::ColorF& GetBackgroundColor() { return ThemeManager::GetSingleton().GetTheme().background_color; }
-
-    HWND GetRenderTargetWindow() {
-        if (_logicWindow) {
-            return _logicWindow->GetWindow();
-        }
-        return nullptr;
-    };
-
-    void SetSize(
-        const D2D1_SIZE_F& size
-    ) override {
-        _rectangle.SetSize(size);
-    };
-
-    void Invalidate(
-        const D2D1_RECT_F& rect
-    ) override {
-        const auto transRect = Direct2D::RectFToL(rect);
-        if (const auto window = GetRenderTargetWindow()) {
-            _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&transRect);
-        }
-    }
-
-    void UpdateRenderTarget(
-        _In_ Direct2D::Graphics& source
-    ) override {
-        OnDiscard();
-        OnCreate(source);
-
-        for (const auto& child : GetChildren()) {
-            child->UpdateRenderTarget(source);
-        }
-    }
 
     void OnCreate(
         Direct2D::Graphics& graphics
@@ -72,22 +17,51 @@ class Window final : public Component {
     }
     void OnDiscard() override { _nativeBrush.Discard(); }
 
+    bool IsMaximized() const { return _logicWindow && _logicWindow->IsMaximized(); }
+
+    D2D1_POINT_2F GetComponentAbsolutePosition() override { return {0, 0}; };
+
+    static D2D1::ColorF& GetTextColor() { return ThemeManager::GetSingleton().GetTheme().text_color; }
+    static D2D1::ColorF& GetCaptionColor() { return ThemeManager::GetSingleton().GetTheme().caption_color; }
+    static D2D1::ColorF& GetBackgroundColor() { return ThemeManager::GetSingleton().GetTheme().background_color; }
+
+    HWND GetWindow() {
+        if (_logicWindow) {
+            return _logicWindow->GetWindow();
+        }
+        return nullptr;
+    };
+
+    void SetComponentSize(
+        const D2D1_SIZE_F& size
+    ) override {
+        _rectangle.SetSize(size);
+    };
+
+    void Invalidate(
+        const D2D1_RECT_F& rect
+    ) override {
+        if (const auto window = GetWindow()) {
+            _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&rect);
+        }
+    }
+
     inline void FillRectangleOnce(
-        _In_ Direct2D::Graphics& graphics, _In_ const D2D1_RECT_F& rect, _In_ const D2D1::ColorF& color
+        const _In_ Direct2D::Graphics& graphics, _In_ const D2D1_RECT_F& rect, _In_ const D2D1::ColorF& color
     ) {
         _nativeBrush.SetColor(color);
         graphics.FillRectangle(rect, _nativeBrush);
     }
 
     bool Render(
-        Direct2D::Graphics& graphics
+        Direct2D::Graphics& graphics, const uint32_t& dpi
     ) override {
-        auto rect = D2D1::RectF(0, 0, (float)GetSize().width, (float)GetSize().height);
+        auto rect = D2D1::RectF(0, 0, (float)GetComponentSize().width / 96.f * dpi, (float)GetComponentSize().height / 96.f * dpi);
         FillRectangleOnce(graphics, rect, GetBackgroundColor());
 
         // Caption
 
-        rect.bottom = (float)(Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT);
+        rect.bottom = (float)(Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT / 96.f * dpi);
         FillRectangleOnce(graphics, rect, GetCaptionColor());
 
         _nativeBrush.SetColor(GetTextColor());
@@ -95,7 +69,7 @@ class Window final : public Component {
         Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
 
-        rect.right -= 3 * Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
+        rect.right -= 3 * Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.f * dpi;
 
         graphics.DrawTextLayout(
             {.x = rect.right, .y = 0.f},
@@ -103,26 +77,26 @@ class Window final : public Component {
             _nativeBrush
         );
 
-        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
-        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
-        rect.right        = GetSize().width;
+        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.f * dpi;
+        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.f * dpi;
+        rect.right        = GetComponentSize().width / 96.f * dpi;
         rect.bottom       = height;
 
         const auto& mouse = _mouseStatus;
         if (mouse.hittest_result == HTCLOSE || mouse.hittest_result == HTZOOM || mouse.hittest_result == HTREDUCE) {
             if (mouse.hittest_result == HTCLOSE) {
-                rect.left  = GetSize().width - width * 1;
-                rect.right = GetSize().width - width * 0;
+                rect.left  = GetComponentSize().width / 96.f * dpi - width * 1;
+                rect.right = GetComponentSize().width / 96.f * dpi - width * 0;
             }
 
             if (mouse.hittest_result == HTZOOM) {
-                rect.left  = GetSize().width - width * 2;
-                rect.right = GetSize().width - width * 1;
+                rect.left  = GetComponentSize().width / 96.f * dpi - width * 2;
+                rect.right = GetComponentSize().width / 96.f * dpi - width * 1;
             }
 
             if (mouse.hittest_result == HTREDUCE) {
-                rect.left  = GetSize().width - width * 3;
-                rect.right = GetSize().width - width * 2;
+                rect.left  = GetComponentSize().width / 96.f * dpi - width * 3;
+                rect.right = GetComponentSize().width / 96.f * dpi - width * 2;
             }
 
             _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.5});
@@ -143,8 +117,8 @@ class Window final : public Component {
             return;
         }
 
-        if (const auto* renderTargetUpdatedEvent = (const ComponentRenderTargetUpdatedEvent*)event; event->type == EventTypes::RenderTargetUpdated) {
-            UpdateRenderTarget(*renderTargetUpdatedEvent->graphics);
+        if (const auto* reloadResourceEvent = (const ComponentReloadResourceEvent*)event; event->type == EventTypes::ReloadResource) {
+            ReloadResource(*reloadResourceEvent->graphics);
             return;
         }
 
@@ -163,9 +137,7 @@ class Window final : public Component {
     MouseStatus _mouseStatus;
     IWindow*    _logicWindow;
 
-  private:
-    friend class Direct2D_UI::BaseWindow;
-    SharedWindowProperties _windowProperties;
+    Component* _focusComponent;
 
     Direct2D::SolidColorBrush _nativeBrush;
 };

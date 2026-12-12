@@ -23,8 +23,8 @@ int APIENTRY wWinMain(
         void InitializeComponents() override {
             label = std::make_shared<Direct2D_UI::Components::DurableLabel>();
             label->SetContent(L"Hello world!");
-            label->SetRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
-            label->SetSize({100.f, 50.f});
+            label->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
+            label->SetComponentSize({100.f, 50.f});
             GetRenderableWindow().AppendChild(label);
         }
 
