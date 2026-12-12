@@ -200,6 +200,19 @@ class BaseWindow : public IWindow {
         _currentDpi = dpi;
     }
 
+    // Comment: 组件几何以 DIP 为单位，窗口与 D3D 表面以像素为单位，仅在边界换算。
+    float_t PixelsToDips(
+        float_t pixels
+    ) const {
+        return pixels * 96.f / (float_t)_currentDpi;
+    }
+
+    float_t DipsToPixels(
+        float_t dips
+    ) const {
+        return dips * (float_t)_currentDpi / 96.f;
+    }
+
     void SwitchRenderMode(
         bool isImmediate
     ) {
@@ -221,8 +234,8 @@ class BaseWindow : public IWindow {
         D2D1_RECT_F invalidRect = {}
     ) {
         if (Direct2D::IsEmpty(invalidRect)) {
-            invalidRect.right  = (float_t)GetWindowSize().width;
-            invalidRect.bottom = (float_t)GetWindowSize().height;
+            invalidRect.right  = PixelsToDips((float_t)GetWindowSize().width);
+            invalidRect.bottom = PixelsToDips((float_t)GetWindowSize().height);
         }
 
         Direct2D::UnionRectF(_dirtyRect, invalidRect);
@@ -236,9 +249,16 @@ class BaseWindow : public IWindow {
     }
 
     void Render() {
-        auto result = S_OK;
+        HRESULT result = S_OK;
         if (_isDirty) {
-            result     = _visualContext.BeginDraw(Direct2D::RectFToL(_dirtyRect));
+            result = _visualContext.BeginDraw(
+                Direct2D::RectFToL({
+                    .left   = DipsToPixels(_dirtyRect.left),
+                    .top    = DipsToPixels(_dirtyRect.top),
+                    .right  = DipsToPixels(_dirtyRect.right),
+                    .bottom = DipsToPixels(_dirtyRect.bottom),
+                })
+            );
             _dirtyRect = {};
             _isDirty   = false;
         } else {
@@ -247,7 +267,6 @@ class BaseWindow : public IWindow {
 
         if (FAILED(result)) {
             // What the hell?!
-            abort();
             return;
         }
         auto& graphics = _visualContext.GetGraphics();
@@ -429,7 +448,7 @@ class BaseWindow : public IWindow {
             SwitchRenderMode(true);
 
             UpdateWindowDpi(GetDpiForWindow(_window));
-            Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
+            Direct2D::Resource::ResourceManager::GetInstance().UpdateResources();
 
             _visualContext.AttachWindow(_window);
             InitializeComponents();
@@ -462,7 +481,7 @@ class BaseWindow : public IWindow {
             auto size   = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
             _windowSize = size;
 
-            _componentRoot.SetComponentSize({.width = (float)size.width, .height = (float)size.height});
+            _componentRoot.SetComponentSize({.width = PixelsToDips((float)size.width), .height = PixelsToDips((float)size.height)});
             _isWindowMaximized = wParam == SIZE_MAXIMIZED;
 
             _visualContext.CreateSurface(_windowSize);
@@ -486,7 +505,8 @@ class BaseWindow : public IWindow {
             const auto* suggested = (RECT*)lParam;
             SetWindowPos(_window, nullptr, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
 
-            Direct2D::Resource::ResourceManager::GetInstance().UpdateResources(_currentDpi);
+            _visualContext.CreateSurface(_windowSize);
+            _dirtyRect = {};
             InvalidateRect();
             return true;
         }
@@ -542,11 +562,26 @@ class BaseWindow : public IWindow {
 
         if (wParam) {
             auto* param = (NCCALCSIZE_PARAMS*)lParam;
+
+            // Comment: 最大化时 DWM 会把窗口整体外推（SM_CXSIZEFRAME + SM_CXPADDEDBORDER），
+            // 只为把边框藏到屏幕外。无边框窗口没有那圈边框，用固定倍数补偿凑不准不同 dpi 下的
+            // 取整差异，因此直接把客户区设为显示器工作区——任务栏与多屏位置也一并解决。
             if (IsZoomed(window)) {
-                param->rgrc[0].top     = 0;
-                param->rgrc[0].left   += edgeWidth * 2;
-                param->rgrc[0].right  -= edgeWidth * 2;
-                param->rgrc[0].bottom -= edgeHight * 2;
+                MONITORINFO monitorInfo{.cbSize = sizeof MONITORINFO};
+                if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitorInfo)) {
+                    param->rgrc[0] = monitorInfo.rcWork;
+                    return true;
+                }
+
+                // Comment: 取不到显示器信息时的兜底。最大化时 DWM 按
+                // SM_CXSIZEFRAME + SM_CXPADDEDBORDER 把窗口四边均匀外推，
+                // 按同一数值收回即可还原贴屏矩形；注意不能用 edgeWidth * 2，
+                // 那个等式只在 100% 缩放下巧合成立。
+                const auto border = edgeWidth + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                param->rgrc[0].left   += border;
+                param->rgrc[0].top    += border;
+                param->rgrc[0].right  -= border;
+                param->rgrc[0].bottom -= border;
                 return true;
             }
 

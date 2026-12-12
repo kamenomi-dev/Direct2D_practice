@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "component.h"
 #include "../direct2d/theme_manager.h"
 
@@ -56,12 +56,12 @@ class Window final : public Component {
     bool Render(
         Direct2D::Graphics& graphics, const uint32_t& dpi
     ) override {
-        auto rect = D2D1::RectF(0, 0, (float)GetComponentSize().width / 96.f * dpi, (float)GetComponentSize().height / 96.f * dpi);
+        auto rect = D2D1::RectF(0, 0, GetComponentSize().width, GetComponentSize().height);
         FillRectangleOnce(graphics, rect, GetBackgroundColor());
 
         // Caption
 
-        rect.bottom = (float)(Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT / 96.f * dpi);
+        rect.bottom = (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT;
         FillRectangleOnce(graphics, rect, GetCaptionColor());
 
         _nativeBrush.SetColor(GetTextColor());
@@ -69,7 +69,7 @@ class Window final : public Component {
         Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
 
-        rect.right -= 3 * Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.f * dpi;
+        rect.right -= 3 * (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
 
         graphics.DrawTextLayout(
             {.x = rect.right, .y = 0.f},
@@ -77,26 +77,26 @@ class Window final : public Component {
             _nativeBrush
         );
 
-        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.f * dpi;
-        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.f * dpi;
-        rect.right        = GetComponentSize().width / 96.f * dpi;
+        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
+        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
+        rect.right        = GetComponentSize().width;
         rect.bottom       = height;
 
         const auto& mouse = _mouseStatus;
         if (mouse.hittest_result == HTCLOSE || mouse.hittest_result == HTZOOM || mouse.hittest_result == HTREDUCE) {
             if (mouse.hittest_result == HTCLOSE) {
-                rect.left  = GetComponentSize().width / 96.f * dpi - width * 1;
-                rect.right = GetComponentSize().width / 96.f * dpi - width * 0;
+                rect.left  = GetComponentSize().width - width * 1;
+                rect.right = GetComponentSize().width - width * 0;
             }
 
             if (mouse.hittest_result == HTZOOM) {
-                rect.left  = GetComponentSize().width / 96.f * dpi - width * 2;
-                rect.right = GetComponentSize().width / 96.f * dpi - width * 1;
+                rect.left  = GetComponentSize().width - width * 2;
+                rect.right = GetComponentSize().width - width * 1;
             }
 
             if (mouse.hittest_result == HTREDUCE) {
-                rect.left  = GetComponentSize().width / 96.f * dpi - width * 3;
-                rect.right = GetComponentSize().width / 96.f * dpi - width * 2;
+                rect.left  = GetComponentSize().width - width * 3;
+                rect.right = GetComponentSize().width - width * 2;
             }
 
             _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.5});

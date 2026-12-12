@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "../direct2d/render.h"
 
 #include <list>
@@ -272,11 +272,13 @@ class Component {
 
         auto& graphics = *event->graphics;
 
+        // Comment: 组件几何一律以 DIP 为单位，dpi 缩放由渲染目标的 SetDpi 完成，这里不再乘比例。
         const auto parentMatrix = graphics.GetTransform();
-        const auto dpi          = event->dpi;
-        const auto local        = D2D1::Matrix3x2F::Translation(GetComponentAbsolutePosition().x / 96.f * dpi, GetComponentAbsolutePosition().y / 96.f * dpi);
+        const auto position     = GetComponentAbsolutePosition();
+        const auto size         = GetComponentSize();
+        const auto local        = D2D1::Matrix3x2F::Translation(position.x, position.y);
         graphics.SetTransform(parentMatrix * local);
-        graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, GetComponentSize().width / 96.f * dpi, GetComponentSize().height / 96.f * dpi));
+        graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, size.width, size.height));
 
         Render(graphics, event->dpi);
 

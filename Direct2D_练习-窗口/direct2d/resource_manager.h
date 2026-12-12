@@ -1,5 +1,6 @@
 #pragma once
 #include "../direct_x.h"
+#include "../window_const_scale.h"
 #include "interface.h"
 #include "dwrite.h"
 
@@ -19,22 +20,19 @@ class ResourceManager {
         MaximumControlPanelLayout.Discard();
     }
 
-    void UpdateResources(
-        const uint32_t& dpi
-    ) const {
+    // Comment: 资源尺寸一律以 DIP 为单位，与显示器 dpi 无关，只需创建一次。
+    void UpdateResources() const {
         ReleaseResources();
 
-        const auto generalFontSize = 24.f / 96.f * dpi;
-
-        GeneralFont_Normal = DWrite::TextFormat{L"Segoe UI", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, generalFontSize};
+        GeneralFont_Normal = DWrite::TextFormat{L"Segoe UI", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 24.f};
         GeneralFont_Normal.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 
-        const auto buttonSymbolSize = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_SYMBOL_SIZE / 96.f * dpi;
+        const auto buttonSymbolSize = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_SYMBOL_SIZE;
         GeneralSymbolFont           = DWrite::TextFormat{L"Segoe MDL2 Assets", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, buttonSymbolSize};
         GeneralSymbolFont.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 
-        const auto buttonWidth  = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.f * dpi;
-        const auto buttonHeight = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.f * dpi;
+        const auto buttonWidth  = (float)Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
+        const auto buttonHeight = (float)Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
 
         NormalControlPanelLayout = DWrite::TextLayout{
             L"\u{E921}\u{E922}\u{E8BB}", GeneralSymbolFont, {.width = buttonWidth * 3, .height = buttonHeight}
