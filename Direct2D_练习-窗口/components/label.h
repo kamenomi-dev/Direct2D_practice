@@ -19,7 +19,7 @@ class DurableLabel : public Component {
     void OnDiscard() override { _layout.Discard(); };
 
     bool Render(
-        Direct2D::Graphics& graphics
+        Direct2D::Graphics& graphics, const uint32_t& dpi
     ) override {
         graphics.DrawTextLayout({0.f, 0.f}, _layout, _textBrush);
         return true;

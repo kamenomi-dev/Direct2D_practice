@@ -273,9 +273,10 @@ class Component {
         auto& graphics = *event->graphics;
 
         const auto parentMatrix = graphics.GetTransform();
-        const auto local        = D2D1::Matrix3x2F::Translation(GetComponentAbsolutePosition().x, GetComponentAbsolutePosition().y);
+        const auto dpi          = event->dpi;
+        const auto local        = D2D1::Matrix3x2F::Translation(GetComponentAbsolutePosition().x / 96.f * dpi, GetComponentAbsolutePosition().y / 96.f * dpi);
         graphics.SetTransform(parentMatrix * local);
-        graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, GetComponentSize().width, GetComponentSize().height));
+        graphics.PushAxisAlignedClip(D2D1::RectF(0.f, 0.f, GetComponentSize().width / 96.f * dpi, GetComponentSize().height / 96.f * dpi));
 
         Render(graphics, event->dpi);
 

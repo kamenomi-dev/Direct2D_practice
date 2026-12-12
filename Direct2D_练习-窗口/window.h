@@ -254,6 +254,7 @@ class BaseWindow : public IWindow {
         graphics.Clear();
 
         Components::ComponentRenderEvent event{Components::EventTypes::Render};
+        event.dpi      = _currentDpi;
         event.graphics = &graphics;
         _componentRoot.MessageProcedure(&event);
 
@@ -461,7 +462,6 @@ class BaseWindow : public IWindow {
             auto size   = D2D1::SizeU(LOWORD(lParam), HIWORD(lParam));
             _windowSize = size;
 
-            _componentRoot._windowProperties.WindowFrameState = (uint32_t)wParam;
             _componentRoot.SetComponentSize({.width = (float)size.width, .height = (float)size.height});
             _isWindowMaximized = wParam == SIZE_MAXIMIZED;
 
