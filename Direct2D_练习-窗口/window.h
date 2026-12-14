@@ -88,23 +88,33 @@ class BaseWindow : public IWindow {
     bool SetWindowSize(
         D2D1_SIZE_U size
     ) {
-        if (_window && SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
-            _windowSize = size;
-            _componentRoot.SetComponentSize(Direct2D::SizeUToF(size));
-            return true;
+        if (_window) {
+            if (SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
+                _windowSize = size;
+                _componentRoot.SetComponentSize(Direct2D::SizeUToF(size));
+                return true;
+            }
+
+            return false;
         }
 
-        return false;
+        _windowSize = size;
+        return true;
     }
     bool SetWindowPosition(
         D2D_POINT_2L position
     ) {
-        if (_window && SetWindowPos(_window, nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER)) {
-            _windowPosition = position;
-            return true;
+        if (_window) {
+            if (SetWindowPos(_window, nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER)) {
+                _windowPosition = position;
+                return true;
+            }
+
+            return false;
         }
 
-        return false;
+        _windowPosition = position;
+        return true;
     }
 
     bool SetWindowTitle(
@@ -188,6 +198,18 @@ class BaseWindow : public IWindow {
 
             InvalidateRect();
         }
+    }
+
+    bool CenterWindow() {
+        MONITORINFO monitorInfo{.cbSize = sizeof MONITORINFO};
+        if (!GetMonitorInfoW(MonitorFromWindow(GetWindow(), MONITOR_DEFAULTTONEAREST), &monitorInfo)) {
+            return false;
+        }
+
+        return SetWindowPosition(
+            {.x = monitorInfo.rcWork.left + (monitorInfo.rcWork.right - monitorInfo.rcWork.left - (int32_t)GetWindowSize().width) / 2,
+             .y = monitorInfo.rcWork.top + (monitorInfo.rcWork.bottom - monitorInfo.rcWork.top - (int32_t)GetWindowSize().height) / 2}
+        );
     }
 
   public:
@@ -297,7 +319,7 @@ class BaseWindow : public IWindow {
     ) const {
         const auto borderSize = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
 
-        if (position.x <= borderSize || position.x >= (int)GetWindowSize().width - borderSize) {
+        if (!_isWindowMaximized && (position.x <= borderSize || position.x >= (int)GetWindowSize().width - borderSize)) {
             return false;
         }
 
@@ -358,7 +380,7 @@ class BaseWindow : public IWindow {
 
         if (message == WM_NCMOUSELEAVE) {
             isTracked = false;
-            _mouse    = MouseStatus{.position = _mouse.position};
+            _mouse    = MouseStatus{};
 
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
@@ -374,26 +396,32 @@ class BaseWindow : public IWindow {
             return false;
         }
 
-        if (_mouse.is_down) {
-            _mouse.delta_drag = {.x = LOWORD(lParam) - _mouse.position.x, .y = HIWORD(lParam) - _mouse.position.y};
-        } else {
-            _mouse.position = {.x = LOWORD(lParam), .y = HIWORD(lParam)};
+        const auto previousPosition = _mouse.position;
 
-            if (isNCMouseMessage) {
-                ScreenToClient(_window, &_mouse.position);
-            }
+        _mouse.position = {LOWORD(lParam), HIWORD(lParam)};
+        if (isNCMouseMessage) {
+            ScreenToClient(_window, &_mouse.position);
+        }
+
+        if (_mouse.is_down) {
+            _mouse.delta_drag = {.x = _mouse.position.x - previousPosition.x, .y = _mouse.position.y - previousPosition.y};
+        } else {
+            _mouse.delta_drag = {0, 0};
         }
 
         _mouse.hittest_result = HTCLIENT;
-        LRESULT actualHitTest{};
-        if (NativeHitTest(_mouse.position, actualHitTest)) {
-            _mouse.hittest_result = (char)actualHitTest;
+        LRESULT hitTest{};
+        if (NativeHitTest(_mouse.position, hitTest)) {
+            _mouse.hittest_result = (char)hitTest;
         }
 
         _mouse.is_move      = isMouseMoveMessage;
         _mouse.is_nonclient = isNCMouseMessage;
 
         if (_mouse.is_move) {
+            _mouse.is_up          = false;
+            _mouse.is_doubleclick = false;
+
             if (!isTracked && _mouse.is_nonclient) {
                 isTracked = true;
                 TrackMouseEvent(&trackEvent);
@@ -417,23 +445,35 @@ class BaseWindow : public IWindow {
             _mouse.delta_drag = {0, 0};
         }
 
-        Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
-        event.status = TranslateMouseStatus(_mouse);
-        _componentRoot.MessageProcedure(&event);
-
-        // Preserve that system process HTCAPTION hit test.
-        if (isNCMouseMessage && wParam == HTCAPTION) {
-            return false;
-        }
-
         if (message == WM_NCLBUTTONUP) {
             if (wParam == HTREDUCE) ShowWindow(_window, SW_MINIMIZE);
             if (wParam == HTZOOM) ShowWindow(_window, _isWindowMaximized ? SW_RESTORE : SW_MAXIMIZE);
             if (wParam == HTCLOSE) DestroyWindow(_window);
+
+            if (wParam != HTCLOSE) {
+                // Comment: Position needs to be re-calculated as the window rectangle has been changed.
+                _mouse.position = {LOWORD(lParam), HIWORD(lParam)};
+                ScreenToClient(_window, &_mouse.position);
+
+                LRESULT reHitTest{};
+                _mouse.hittest_result = HTCLIENT;
+                if (NativeHitTest(_mouse.position, reHitTest)) {
+                    _mouse.hittest_result = (char)reHitTest;
+                }
+            }
         }
 
-        if (message == WM_NCLBUTTONDOWN) {
+        Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
+        event.status = TranslateMouseStatus(_mouse);
+        _componentRoot.MessageProcedure(&event);
+
+        if (message == WM_NCLBUTTONDOWN || message == WM_NCLBUTTONUP) {
             return wParam == HTREDUCE || wParam == HTZOOM || wParam == HTCLOSE;
+        }
+
+        // Comment: Preserve that system processes HTCAPTION hit test result.
+        if (isNCMouseMessage) {
+            return false;
         }
 
         return true;
@@ -577,7 +617,7 @@ class BaseWindow : public IWindow {
                 // SM_CXSIZEFRAME + SM_CXPADDEDBORDER 把窗口四边均匀外推，
                 // 按同一数值收回即可还原贴屏矩形；注意不能用 edgeWidth * 2，
                 // 那个等式只在 100% 缩放下巧合成立。
-                const auto border = edgeWidth + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                const auto border      = edgeWidth + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
                 param->rgrc[0].left   += border;
                 param->rgrc[0].top    += border;
                 param->rgrc[0].right  -= border;

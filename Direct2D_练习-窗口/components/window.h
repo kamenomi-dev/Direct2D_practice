@@ -59,23 +59,10 @@ class Window final : public Component {
         auto rect = D2D1::RectF(0, 0, GetComponentSize().width, GetComponentSize().height);
         FillRectangleOnce(graphics, rect, GetBackgroundColor());
 
-        // Caption
+        // --- Caption
 
         rect.bottom = (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT;
         FillRectangleOnce(graphics, rect, GetCaptionColor());
-
-        _nativeBrush.SetColor(GetTextColor());
-        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
-
-        rect.right -= 3 * (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
-
-        graphics.DrawTextLayout(
-            {.x = rect.right, .y = 0.f},
-            IsMaximized() ? Direct2D::Resource::ResourceManager::MaximumControlPanelLayout : Direct2D::Resource::ResourceManager::NormalControlPanelLayout,
-            _nativeBrush
-        );
 
         const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
         const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
@@ -87,14 +74,10 @@ class Window final : public Component {
             if (mouse.hittest_result == HTCLOSE) {
                 rect.left  = GetComponentSize().width - width * 1;
                 rect.right = GetComponentSize().width - width * 0;
-            }
-
-            if (mouse.hittest_result == HTZOOM) {
+            } else if (mouse.hittest_result == HTZOOM) {
                 rect.left  = GetComponentSize().width - width * 2;
                 rect.right = GetComponentSize().width - width * 1;
-            }
-
-            if (mouse.hittest_result == HTREDUCE) {
+            } else if (mouse.hittest_result == HTREDUCE) {
                 rect.left  = GetComponentSize().width - width * 3;
                 rect.right = GetComponentSize().width - width * 2;
             }
@@ -107,6 +90,20 @@ class Window final : public Component {
 
             graphics.FillRectangle(rect, _nativeBrush);
         }
+
+        _nativeBrush.SetColor(GetTextColor());
+        rect.right = GetComponentSize().width - width * 3;
+
+        graphics.DrawTextLayout(
+            {.x = rect.right, .y = 0.f},
+            IsMaximized() ? Direct2D::Resource::ResourceManager::MaximumControlPanelLayout : Direct2D::Resource::ResourceManager::NormalControlPanelLayout,
+            _nativeBrush
+        );
+
+        rect.left = 0.f;
+        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
         return true;
     }
 
@@ -123,11 +120,13 @@ class Window final : public Component {
         }
 
         if (const auto* mouseEvent = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
-            if (mouseEvent->status.hittest_result != HTCLIENT || _mouseStatus.hittest_result != HTCLIENT) {
-                _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, NULL);
-            }
+            const bool changed = mouseEvent->status.hittest_result != _mouseStatus.hittest_result || mouseEvent->status.is_down != _mouseStatus.is_down;
 
             _mouseStatus = mouseEvent->status;
+            if (changed) {
+                const auto captionRect = D2D1::RectF(0.f, 0.f, GetComponentSize().width, (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT);
+                _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&captionRect);
+            }
         }
 
         return __super::MessageProcedure(event);

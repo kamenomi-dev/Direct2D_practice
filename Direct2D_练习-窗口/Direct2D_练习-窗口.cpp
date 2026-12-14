@@ -32,6 +32,7 @@ int APIENTRY wWinMain(
     };
 
     MainWindow window{hInstance};
+    window.CenterWindow();
     ShowWindow(window.GetWindow(), nCmdShow);
 
     const auto result = Direct2D_UI::DoMessageLoop();
