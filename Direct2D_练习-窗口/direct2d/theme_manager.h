@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../win32_utils/theme.h"
 #include "interface.h"
 
@@ -18,10 +18,16 @@ class ThemeManager {
     ~ThemeManager() = default;
 
   public:
-    inline static Definition::Theme darknessTheme{
+    inline static Definition::Theme DarknessTheme{
         .text_color = {0xFFFFFF, 1.f},
           .caption_color = {0x252527, 1.f},
           .background_color = {0x28282B, 1.f}
+    };
+
+    inline static Definition::Theme LightnessTheme{
+        .text_color = {0x000000, 1.f},
+          .caption_color = {0xF3F3F3, 1.f},
+          .background_color = {0xFFFFFF, 1.f}
     };
 
     static auto& GetSingleton() {
@@ -29,7 +35,7 @@ class ThemeManager {
         return manager;
     }
 
-    void  SynchronizeThemeFromSystem() { _currentTheme = Win32Utils::IsSystemInDarknessTheme() ? darknessTheme : Definition::Theme{}; }
+    void  SynchronizeThemeFromSystem() { _currentTheme = Win32Utils::IsSystemInDarknessTheme() ? DarknessTheme : LightnessTheme; }
     auto& GetTheme() { return _currentTheme; }
 
     // Comment: the theme manager doesn't play a critical role in refreshing the theme of window.

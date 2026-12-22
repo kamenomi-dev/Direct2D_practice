@@ -26,6 +26,7 @@ class DurableLabel : public Component {
     };
 
     std::wstring_view GetContent() const { return _content; }
+    auto              GetTextColor() const { return _textBrush.GetColor(); }
 
     void SetContent(
         std::wstring_view newContent
@@ -34,43 +35,56 @@ class DurableLabel : public Component {
 
         _content = newContent;
         _layout  = DWrite::TextLayout{_content, Direct2D::Resource::ResourceManager::GeneralFont_Normal, GetComponentSize()};
+
+        Invalidate();
     }
 
     void SetTextColor(
         const D2D1::ColorF& color
-    ) const {
+    ) {
         _textBrush.SetColor(color);
+        Invalidate();
     }
 
     _Success_(return == true)
-    bool SetParagraphAlign(
+    bool SetCharacterSpacing(
         float leadingSpacing, float trailingSpacing, float minimumAdvanceWidth, const DWRITE_TEXT_RANGE& range
     ) {
-        return _layout.SetCharacterSpacing(leadingSpacing, trailingSpacing, minimumAdvanceWidth, range);
+        const auto result = _layout.SetCharacterSpacing(leadingSpacing, trailingSpacing, minimumAdvanceWidth, range);
+        Invalidate();
+
+        return result;
     }
 
     _Success_(return == true)
-    bool SetParagraphAlign(
+    bool SetParagraphAlignment(
         const DWRITE_PARAGRAPH_ALIGNMENT& align
     ) {
-        return _layout.SetParagraphAlignment(align);
+        const auto result = _layout.SetParagraphAlignment(align);
+        Invalidate();
+
+        return result;
     }
 
     _Success_(return == true)
     bool SetTextAlignment(
         const DWRITE_TEXT_ALIGNMENT& align
     ) {
-        return _layout.SetTextAlignment(align);
+        const auto result = _layout.SetTextAlignment(align);
+        Invalidate();
+
+        return result;
     }
 
     _Success_(return == true)
     bool SetWordWrapping(
         const DWRITE_WORD_WRAPPING& wordWrapping
     ) {
-        return _layout.SetWordWrapping(wordWrapping);
-    }
+        const auto result = _layout.SetWordWrapping(wordWrapping);
+        Invalidate();
 
-    auto GetTextColor() const { return _textBrush.GetColor(); }
+        return result;
+    }
 
   private:
     DWrite::TextLayout        _layout;

@@ -159,6 +159,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="components\button.h" />
     <ClInclude Include="components\component.h" />
     <ClInclude Include="components\label.h" />
     <ClInclude Include="components\window.h" />

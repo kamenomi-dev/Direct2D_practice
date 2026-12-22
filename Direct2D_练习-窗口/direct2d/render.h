@@ -178,7 +178,7 @@ class Graphics {
     bool DrawText(
         _In_ const std::wstring& text, _In_ const D2D1_RECT_F& rect, _In_ const DWrite::TextFormat& format, _In_ const SolidColorBrush& brush
     ) const {
-        if (!format || !brush) {
+        if (!IsValid() || !format || !brush) {
             return false;
         }
 

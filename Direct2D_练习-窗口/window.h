@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "window_const_scale.h"
 #include "direct2d/interface.h"
 #include "direct2d/dwrite.h"
@@ -27,7 +27,8 @@ class IWindow {
     virtual D2D1_POINT_2L GetWindowPosition() const = 0;
     virtual std::wstring  GetWindowTitle() const    = 0;
 
-    virtual bool IsMaximized() const = 0;
+    virtual bool     IsMaximized() const = 0;
+    virtual uint32_t GetDpi() const      = 0;
 
     virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
 };
@@ -42,15 +43,15 @@ struct MouseStatus {
         Middle
     };
 
-    D2D1_POINT_2L position = {0, 0};
-    Types         mouse_type;
+    D2D1_POINT_2L position       = {0, 0};
+    Types         mouse_type     = Types::Left;
     bool          is_up          = false;
     bool          is_down        = false;
     bool          is_doubleclick = false;
     bool          is_move        = false;
     bool          is_nonclient   = false;
     char          hittest_result = HTNOWHERE;
-    D2D1_POINT_2L delta_drag;
+    D2D1_POINT_2L delta_drag     = {0, 0};
 };
 
 inline Components::MouseStatus TranslateMouseStatus(
@@ -83,7 +84,8 @@ class BaseWindow : public IWindow {
     D2D1_POINT_2L GetWindowPosition() const override { return _windowPosition; }
     std::wstring  GetWindowTitle() const override { return _windowTitle; }
 
-    bool IsMaximized() const override { return _isWindowMaximized; }
+    bool     IsMaximized() const override { return _isWindowMaximized; }
+    uint32_t GetDpi() const override { return _currentDpi; }
 
     bool SetWindowSize(
         D2D1_SIZE_U size
@@ -91,7 +93,7 @@ class BaseWindow : public IWindow {
         if (_window) {
             if (SetWindowPos(_window, nullptr, 0, 0, size.width, size.height, SWP_NOMOVE | SWP_NOZORDER)) {
                 _windowSize = size;
-                _componentRoot.SetComponentSize(Direct2D::SizeUToF(size));
+                _componentRoot.SetComponentSize({.width = PixelsToDips((float)size.width), .height = PixelsToDips((float)size.height)});
                 return true;
             }
 
@@ -158,7 +160,7 @@ class BaseWindow : public IWindow {
         classInfo.cbSize        = sizeof WNDCLASSEXW;
         classInfo.cbClsExtra    = 0;
         classInfo.cbWndExtra    = 0;
-        classInfo.style         = CS_HREDRAW | CS_VREDRAW;
+        classInfo.style         = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
         classInfo.hInstance     = instance;
         classInfo.lpszMenuName  = L"";
         classInfo.lpszClassName = WindowClassName.c_str();
@@ -281,11 +283,11 @@ class BaseWindow : public IWindow {
                     .bottom = DipsToPixels(_dirtyRect.bottom),
                 })
             );
-            _dirtyRect = {};
-            _isDirty   = false;
         } else {
             result = _visualContext.BeginDraw();
         }
+        _dirtyRect = {};
+        _isDirty   = false;
 
         if (FAILED(result)) {
             // What the hell?!
@@ -317,13 +319,14 @@ class BaseWindow : public IWindow {
     bool NativeHitTest(
         const POINT& position, LRESULT& result
     ) const {
-        const auto borderSize = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
+        const auto borderX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, _currentDpi);
+        const auto borderY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
 
-        if (!_isWindowMaximized && (position.x <= borderSize || position.x >= (int)GetWindowSize().width - borderSize)) {
+        if (!_isWindowMaximized && (position.x <= borderX || position.x >= (int)GetWindowSize().width - borderX)) {
             return false;
         }
 
-        if (!_isWindowMaximized && position.y <= borderSize) {
+        if (!_isWindowMaximized && position.y <= borderY) {
             result = HTTOP;
             return true;
         }
@@ -364,7 +367,7 @@ class BaseWindow : public IWindow {
             return false;
         }
 
-        POINT mousePosition{LOWORD(lParam), HIWORD(lParam)};
+        POINT mousePosition{(int32_t)(int16_t)LOWORD(lParam), (int32_t)(int16_t)HIWORD(lParam)};
         ScreenToClient(_window, &mousePosition);
 
         return NativeHitTest(mousePosition, result);
@@ -375,10 +378,11 @@ class BaseWindow : public IWindow {
     ) {
         result = NULL;
 
-        static bool     isTracked = false;
-        TRACKMOUSEEVENT trackEvent{.cbSize = sizeof TRACKMOUSEEVENT, .dwFlags = TME_LEAVE | TME_NONCLIENT, .hwndTrack = _window};
+        static bool isTracked = false;
 
-        if (message == WM_NCMOUSELEAVE) {
+        const auto isMouseLeaveMessage = message == WM_NCMOUSELEAVE || message == WM_MOUSELEAVE;
+
+        if (isMouseLeaveMessage) {
             isTracked = false;
             _mouse    = MouseStatus{};
 
@@ -398,7 +402,7 @@ class BaseWindow : public IWindow {
 
         const auto previousPosition = _mouse.position;
 
-        _mouse.position = {LOWORD(lParam), HIWORD(lParam)};
+        _mouse.position = {(int32_t)(int16_t)LOWORD(lParam), (int32_t)(int16_t)HIWORD(lParam)};
         if (isNCMouseMessage) {
             ScreenToClient(_window, &_mouse.position);
         }
@@ -422,8 +426,14 @@ class BaseWindow : public IWindow {
             _mouse.is_up          = false;
             _mouse.is_doubleclick = false;
 
-            if (!isTracked && _mouse.is_nonclient) {
+            if (!isTracked) {
                 isTracked = true;
+
+                TRACKMOUSEEVENT trackEvent{.cbSize = sizeof TRACKMOUSEEVENT, .dwFlags = TME_LEAVE, .hwndTrack = _window};
+                if (_mouse.is_nonclient) {
+                    trackEvent.dwFlags |= TME_NONCLIENT;
+                }
+
                 TrackMouseEvent(&trackEvent);
             }
 
@@ -452,7 +462,7 @@ class BaseWindow : public IWindow {
 
             if (wParam != HTCLOSE) {
                 // Comment: Position needs to be re-calculated as the window rectangle has been changed.
-                _mouse.position = {LOWORD(lParam), HIWORD(lParam)};
+                _mouse.position = {(int32_t)(int16_t)LOWORD(lParam), (int32_t)(int16_t)HIWORD(lParam)};
                 ScreenToClient(_window, &_mouse.position);
 
                 LRESULT reHitTest{};
@@ -501,13 +511,13 @@ class BaseWindow : public IWindow {
 
         if (message == WM_DESTROY) {
             _visualContext.DetachWindow();
-            return true;
+            return false;
         }
 
         if (message == WM_SETTEXT) {
             _windowTitle = (const wchar_t*)lParam;
             InvalidateRect();
-            return true;
+            return false;
         }
 
         if (message == WM_GETMINMAXINFO && !Direct2D::IsEmpty(_windowMinSize)) {
@@ -535,7 +545,7 @@ class BaseWindow : public IWindow {
         }
 
         if (message == WM_MOVE) {
-            _windowPosition = {LOWORD(lParam), HIWORD(lParam)};
+            _windowPosition = {(int32_t)(int16_t)LOWORD(lParam), (int32_t)(int16_t)HIWORD(lParam)};
             return true;
         }
 
@@ -603,9 +613,6 @@ class BaseWindow : public IWindow {
         if (wParam) {
             auto* param = (NCCALCSIZE_PARAMS*)lParam;
 
-            // Comment: 最大化时 DWM 会把窗口整体外推（SM_CXSIZEFRAME + SM_CXPADDEDBORDER），
-            // 只为把边框藏到屏幕外。无边框窗口没有那圈边框，用固定倍数补偿凑不准不同 dpi 下的
-            // 取整差异，因此直接把客户区设为显示器工作区——任务栏与多屏位置也一并解决。
             if (IsZoomed(window)) {
                 MONITORINFO monitorInfo{.cbSize = sizeof MONITORINFO};
                 if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitorInfo)) {
@@ -613,10 +620,6 @@ class BaseWindow : public IWindow {
                     return true;
                 }
 
-                // Comment: 取不到显示器信息时的兜底。最大化时 DWM 按
-                // SM_CXSIZEFRAME + SM_CXPADDEDBORDER 把窗口四边均匀外推，
-                // 按同一数值收回即可还原贴屏矩形；注意不能用 edgeWidth * 2，
-                // 那个等式只在 100% 缩放下巧合成立。
                 const auto border      = edgeWidth + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
                 param->rgrc[0].left   += border;
                 param->rgrc[0].top    += border;
@@ -674,6 +677,10 @@ class BaseWindow : public IWindow {
             return DefWindowProcW(window, message, wParam, lParam);
         }
 
+        if (instance->MessageProcedure(message, wParam, lParam, procedureResult)) {
+            return procedureResult;
+        }
+
         if (message == WM_DESTROY) {
             _InstanceMap.erase(window);
 
@@ -682,10 +689,6 @@ class BaseWindow : public IWindow {
             }
 
             return NULL;
-        }
-
-        if (instance->MessageProcedure(message, wParam, lParam, procedureResult)) {
-            return procedureResult;
         }
 
         return DefWindowProcW(window, message, wParam, lParam);
@@ -729,7 +732,7 @@ inline void Uninitialize() {
 inline auto DoMessageLoop() {
     MSG msg;
 
-    while (GetMessageW(&msg, nullptr, 0, 0)) {
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

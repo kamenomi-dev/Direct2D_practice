@@ -26,9 +26,16 @@ int APIENTRY wWinMain(
             label->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
             label->SetComponentSize({100.f, 50.f});
             GetRenderableWindow().AppendChild(label);
+
+            button = std::make_shared<Direct2D_UI::Components::Button>();
+            button->SetContent(L"新建按钮 1");
+            button->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX, .bottom = 100.f});
+            button->SetComponentSize({200.f, 50.f});
+            GetRenderableWindow().AppendChild(button);
         }
 
         std::shared_ptr<Direct2D_UI::Components::DurableLabel> label;
+        std::shared_ptr<Direct2D_UI::Components::Button>       button;
     };
 
     MainWindow window{hInstance};

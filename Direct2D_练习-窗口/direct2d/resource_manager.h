@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../direct_x.h"
 #include "../window_const_scale.h"
 #include "interface.h"

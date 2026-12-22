@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../direct2d/render.h"
 
 #include <list>
@@ -56,42 +56,46 @@ struct MouseStatus {
         Middle
     };
 
-    D2D1_POINT_2L position = {0, 0};
-    Types         mouse_type;
+    D2D1_POINT_2L position       = {0, 0};
+    Types         mouse_type     = Types::Left;
     bool          is_up          = false;
     bool          is_down        = false;
     bool          is_doubleclick = false;
     bool          is_move        = false;
     bool          is_nonclient   = false;
     char          hittest_result = HTNOWHERE;
-    D2D1_POINT_2L delta_drag;
+    D2D1_POINT_2L delta_drag     = {0, 0};
 };
 
 enum class EventTypes : uint16_t {
     Render,
     ReloadResource,
-    Mouse
+    Mouse,
+    Component_MouseFocus
 };
 
 struct ComponentEvent {
     EventTypes type;
 };
 
-struct ComponentRenderEvent : public ComponentEvent {
-    EventTypes          type     = EventTypes::Render;
+struct ComponentRenderEvent : public ComponentEvent /* EventTypes::Render */ {
     uint32_t            dpi      = 0;
     Direct2D::Graphics* graphics = nullptr;
 };
 
-struct ComponentReloadResourceEvent : public ComponentEvent {
-    EventTypes          type     = EventTypes::ReloadResource;
+struct ComponentReloadResourceEvent : public ComponentEvent /* EventTypes::ReloadResource */ {
     Direct2D::Graphics* graphics = nullptr;
 };
 
-struct ComponentMouseEvent : ComponentEvent {
-    EventTypes  type   = EventTypes::Mouse;
+struct ComponentMouseEvent : ComponentEvent /* EventTypes::Mouse*/ {
     MouseStatus status = {};
-}; // namespace Direct2D_UI::Components
+};
+
+struct ComponentMouseFocusEvent : ComponentEvent /* EventTypes::Component_MouseFocus */ {
+    MouseStatus      status                   = {};
+    class Component* previous_focus_component = nullptr;
+    class Component* current_focus_component  = nullptr;
+};
 
 class Component {
     using ComponentPtr = std::shared_ptr<Component>;
@@ -170,7 +174,7 @@ class Component {
     }
 
   private:
-    Component*              _parent;
+    Component*              _parent = nullptr;
     std::list<ComponentPtr> _children;
 
     // --- Each component logic.
@@ -187,10 +191,6 @@ class Component {
     ) {
         OnDiscard();
         OnCreate(source);
-
-        for (const auto& child : _children) {
-            child->ReloadResource(source);
-        }
     }
 
     D2D1_POINT_2F TransformOriginToLeftTop() const {
@@ -251,15 +251,46 @@ class Component {
         // Then, window component will override this function to notify the real window.
     }
 
+    // Todo: 层级不够显明？！
     Component* HitTest(
-        D2D1_POINT_2L position
-    ) {}
+        const D2D1_POINT_2L& position
+    ) {
+        Component* target        = nullptr;
+        const auto childPosition = GetComponentAbsolutePosition();
 
-    Definition::Rectangle _rectangle;
+        D2D1_RECT_F rect{};
+        rect.left   = childPosition.x;
+        rect.top    = childPosition.y;
+        rect.right  = childPosition.x + GetComponentSize().width;
+        rect.bottom = childPosition.y + GetComponentSize().height;
+
+        if (position.x < (int32_t)rect.left || (int32_t)rect.right < position.x) {
+            return target;
+        }
+
+        if (position.y < (int32_t)rect.top || (int32_t)rect.bottom < position.y) {
+            return target;
+        }
+
+        const auto& children = GetChildren();
+        for (auto& child : children) {
+            if (const auto result = child->HitTest(position); result != nullptr) {
+                target = result;
+            }
+        }
+
+        if (target == nullptr) {
+            return this;
+        }
+
+        return target;
+    }
+
+    Definition::Rectangle _rectangle = {};
 
   private:
-    bool        _isDirty;
-    D2D1_RECT_F _dirtyRect;
+    bool        _isDirty   = false;
+    D2D1_RECT_F _dirtyRect = {};
 
     // --- Event operation.
 
@@ -296,26 +327,53 @@ class Component {
     }
 
   public:
-    virtual void MessageProcedure(
+    virtual bool MessageProcedure(
         _In_ ComponentEvent* event
     ) {
         if (event == nullptr) {
-            return;
+            return true;
         }
 
         if (auto* renderEvent = (ComponentRenderEvent*)event; event->type == EventTypes::Render) {
             PreRender(renderEvent);
-            return;
+            return true;
         }
 
-        if (const auto* _ = (const ComponentReloadResourceEvent*)event; event->type == EventTypes::ReloadResource) {
-            // 这里被 Window 组件阻断，不应该在其他组件处理这个事件。
+        if (const auto* reloadResourceEvent = (const ComponentReloadResourceEvent*)event; event->type == EventTypes::ReloadResource) {
+            ReloadResource(*reloadResourceEvent->graphics);
         }
 
         if (const auto* _ = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
-            // 这里被 Window 组件阻断，不应该在其他组件处理这个事件。
-            return;
+            // Comment: 之后决定这个鼠标事件传递
         }
+
+        if (const auto* mouseFocusEvent = (ComponentMouseFocusEvent*)event; event->type == EventTypes::Component_MouseFocus) {
+            if (mouseFocusEvent->current_focus_component == this) {
+                if (!_isHovering) {
+                    _isHovering = true;
+                    Invalidate();
+                }
+            } else if (_isHovering) {
+                _isHovering = false;
+                Invalidate();
+            }
+        }
+
+        const auto& children = GetChildren();
+        for (auto& child : children) {
+            if (child->MessageProcedure(event)) {
+                return true;
+            }
+        }
+        return false;
     }
+
+    // --- Component status management ---
+
+  private:
+    bool _isHovering = false;
+
+  protected:
+    bool IsHovering() const { return _isHovering; }
 };
 } // namespace Direct2D_UI::Components

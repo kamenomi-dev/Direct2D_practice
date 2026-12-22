@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <cassert>
 #include <d3d11_4.h>
 #include <d2d1_3.h>

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "component.h"
 #include "../direct2d/theme_manager.h"
 
@@ -107,16 +107,11 @@ class Window final : public Component {
         return true;
     }
 
-    void MessageProcedure(
+    bool MessageProcedure(
         _In_ ComponentEvent* event
     ) override {
         if (event == nullptr) {
-            return;
-        }
-
-        if (const auto* reloadResourceEvent = (const ComponentReloadResourceEvent*)event; event->type == EventTypes::ReloadResource) {
-            ReloadResource(*reloadResourceEvent->graphics);
-            return;
+            return true;
         }
 
         if (const auto* mouseEvent = (ComponentMouseEvent*)event; event->type == EventTypes::Mouse) {
@@ -127,6 +122,31 @@ class Window final : public Component {
                 const auto captionRect = D2D1::RectF(0.f, 0.f, GetComponentSize().width, (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT);
                 _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&captionRect);
             }
+
+            // Comment: HitTest 用的是组件自己的 DIP 坐标，鼠标消息里的 position 是客户区像素。
+            const auto dpi         = (float)_logicWindow->GetDpi();
+            const auto dipPosition = D2D1_POINT_2L{
+                .x = (int32_t)(mouseEvent->status.position.x * 96.f / dpi),
+                .y = (int32_t)(mouseEvent->status.position.y * 96.f / dpi),
+            };
+
+            if (const auto targetComponent = HitTest(dipPosition); targetComponent != nullptr) {
+                ComponentMouseFocusEvent focusEvent{};
+                focusEvent.type                     = EventTypes::Component_MouseFocus;
+                focusEvent.current_focus_component  = targetComponent;
+                focusEvent.previous_focus_component = _focusComponent;
+                focusEvent.status                   = mouseEvent->status;
+
+                targetComponent->MessageProcedure(&focusEvent);
+                if (_focusComponent && _focusComponent != targetComponent) {
+                    _focusComponent->MessageProcedure(&focusEvent);
+                }
+
+                _focusComponent = targetComponent;
+                return true;
+            }
+
+            return true;
         }
 
         return __super::MessageProcedure(event);
@@ -136,7 +156,7 @@ class Window final : public Component {
     MouseStatus _mouseStatus;
     IWindow*    _logicWindow;
 
-    Component* _focusComponent;
+    Component* _focusComponent = nullptr;
 
     Direct2D::SolidColorBrush _nativeBrush;
 };
