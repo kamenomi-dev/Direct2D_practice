@@ -26,6 +26,9 @@ class Button : public DurableLabel {
     ) override {
         if (IsHovering()) {
             _backgroundBrush.SetColor(D2D1::ColorF::DarkGoldenrod);
+            if (IsDown()) {
+                _backgroundBrush.SetColor(D2D1::ColorF::Chocolate);
+            }
         } else {
             _backgroundBrush.SetColor(D2D1::ColorF::BurlyWood);
         }
@@ -36,7 +39,33 @@ class Button : public DurableLabel {
         return true;
     };
 
+    // --- Event Handler ---
+
+    void RegisterClickEvent(
+        const std::function<void(__stdcall(void))>& callback
+    ) {
+        _clickEventCallback = callback;
+    };
+
+  private:
+    bool MessageProcedure(
+        _In_ ComponentEvent* event
+    ) override {
+        if (event == nullptr) {
+            return false;
+        }
+
+        if (event->type == EventTypes::Component_MouseClick && _clickEventCallback) {
+            _clickEventCallback();
+            return true;
+        }
+
+        return __super::MessageProcedure(event);
+    }
+
   private:
     Direct2D::SolidColorBrush _backgroundBrush;
+
+    std::function<void(__stdcall(void))> _clickEventCallback = {};
 };
 } // namespace Direct2D_UI::Components

@@ -31,6 +31,21 @@ int APIENTRY wWinMain(
             button->SetContent(L"新建按钮 1");
             button->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX, .bottom = 100.f});
             button->SetComponentSize({200.f, 50.f});
+            button->RegisterClickEvent([this]() {
+                MessageBoxExW(GetWindow(), L"新建按钮 1 按下了", L"", NULL, NULL);
+                GetTimerScheduler().RetireTask(L"deadline");
+            });
+
+            GetTimerScheduler().AssignIntervalTask(
+                L"deadline",
+                [this]() {
+                    static int idx = 0;
+                    button->SetContent(std::to_wstring(idx));
+                    idx++;
+                },
+                1000
+            );
+
             GetRenderableWindow().AppendChild(button);
         }
 

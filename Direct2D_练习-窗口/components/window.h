@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "component.h"
 #include "../direct2d/theme_manager.h"
 
@@ -123,7 +123,6 @@ class Window final : public Component {
                 _logicWindow->Notify(IWindow_NotifyMessage::InvalidateRectangle, NULL, (LPARAM)&captionRect);
             }
 
-            // Comment: HitTest 用的是组件自己的 DIP 坐标，鼠标消息里的 position 是客户区像素。
             const auto dpi         = (float)_logicWindow->GetDpi();
             const auto dipPosition = D2D1_POINT_2L{
                 .x = (int32_t)(mouseEvent->status.position.x * 96.f / dpi),
@@ -143,7 +142,24 @@ class Window final : public Component {
                 }
 
                 _focusComponent = targetComponent;
+
+                if (mouseEvent->status.is_up) {
+                    ComponentMouseClickEvent clickEvent{};
+                    clickEvent.type = EventTypes::Component_MouseClick;
+                    targetComponent->MessageProcedure(&clickEvent);
+                }
                 return true;
+            }
+
+            if (_focusComponent != nullptr) {
+                ComponentMouseFocusEvent focusEvent{};
+                focusEvent.type                     = EventTypes::Component_MouseFocus;
+                focusEvent.current_focus_component  = nullptr;
+                focusEvent.previous_focus_component = _focusComponent;
+                focusEvent.status                   = mouseEvent->status;
+
+                _focusComponent->MessageProcedure(&focusEvent);
+                _focusComponent = nullptr;
             }
 
             return true;

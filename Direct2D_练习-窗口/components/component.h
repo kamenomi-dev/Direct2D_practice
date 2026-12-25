@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "../direct2d/render.h"
 
+#include <functional>
 #include <list>
 #include <memory>
 
@@ -71,7 +72,8 @@ enum class EventTypes : uint16_t {
     Render,
     ReloadResource,
     Mouse,
-    Component_MouseFocus
+    Component_MouseFocus,
+    Component_MouseClick
 };
 
 struct ComponentEvent {
@@ -96,6 +98,8 @@ struct ComponentMouseFocusEvent : ComponentEvent /* EventTypes::Component_MouseF
     class Component* previous_focus_component = nullptr;
     class Component* current_focus_component  = nullptr;
 };
+
+struct ComponentMouseClickEvent : ComponentEvent /* EventTypes::Component_MouseFocus */ {};
 
 class Component {
     using ComponentPtr = std::shared_ptr<Component>;
@@ -349,14 +353,28 @@ class Component {
 
         if (const auto* mouseFocusEvent = (ComponentMouseFocusEvent*)event; event->type == EventTypes::Component_MouseFocus) {
             if (mouseFocusEvent->current_focus_component == this) {
-                if (!_isHovering) {
+                if (mouseFocusEvent->status.is_down && !IsDown()) {
+                    _isDown = true;
+                }
+
+                if (!IsHovering()) {
                     _isHovering = true;
                     Invalidate();
                 }
-            } else if (_isHovering) {
-                _isHovering = false;
-                Invalidate();
+            } else {
+                if (IsDown()) {
+                    _isDown = false;
+                }
+
+                if (IsHovering()) {
+                    _isHovering = false;
+                    Invalidate();
+                }
             }
+        }
+
+        if (event->type == EventTypes::Component_MouseClick) {
+            return true;
         }
 
         const auto& children = GetChildren();
@@ -372,8 +390,10 @@ class Component {
 
   private:
     bool _isHovering = false;
+    bool _isDown     = false;
 
   protected:
     bool IsHovering() const { return _isHovering; }
+    bool IsDown() const { return _isDown; };
 };
 } // namespace Direct2D_UI::Components

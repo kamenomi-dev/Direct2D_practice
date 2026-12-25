@@ -1,10 +1,11 @@
-﻿#pragma once
+#pragma once
 #include "window_const_scale.h"
 #include "direct2d/interface.h"
 #include "direct2d/dwrite.h"
 #include "direct2d/render.h"
 #include "direct2d/theme_manager.h"
 #include "direct2d/resource_manager.h"
+#include "utils/timer_scheduler.h"
 
 #include <bitset>
 #include <chrono>
@@ -79,13 +80,14 @@ class BaseWindow : public IWindow {
         UnregisterClassW(WindowClassName.c_str(), _Instance);
     }
 
+    uint32_t      GetDpi() const override { return _currentDpi; }
     HWND          GetWindow() const override { return _window; }
     D2D1_SIZE_U   GetWindowSize() const override { return _windowSize; }
     D2D1_POINT_2L GetWindowPosition() const override { return _windowPosition; }
     std::wstring  GetWindowTitle() const override { return _windowTitle; }
+    bool          IsMaximized() const override { return _isWindowMaximized; }
 
-    bool     IsMaximized() const override { return _isWindowMaximized; }
-    uint32_t GetDpi() const override { return _currentDpi; }
+    auto& GetTimerScheduler() { return _timeScheduler; }
 
     bool SetWindowSize(
         D2D1_SIZE_U size
@@ -242,16 +244,14 @@ class BaseWindow : public IWindow {
     ) {
         _isImmediatelyRender = isImmediate;
         if (isImmediate) {
-            if (_timerId) {
-                KillTimer(_window, _timerId);
-            }
+            _timeScheduler.RetireTask(L"Render Timer");
 
             ::InvalidateRect(_window, nullptr, FALSE);
             ::UpdateWindow(_window);
             return;
         }
 
-        SetTimer(_window, _timerId, 16, nullptr);
+        _timeScheduler.AssignIntervalTask(L"Render Timer", [this]() { Render(); }, 16);
     }
 
     void InvalidateRect(
@@ -384,7 +384,22 @@ class BaseWindow : public IWindow {
 
         if (isMouseLeaveMessage) {
             isTracked = false;
-            _mouse    = MouseStatus{};
+
+            // Comment: 客户区 <-> 非客户区 切换也会发离开消息，此时鼠标还在窗口里，不能清状态；
+            // 只把跟踪挪到鼠标现在所在的另一边，状态交给随后的移动消息更新。
+            POINT cursor{};
+            GetCursorPos(&cursor);
+            if (WindowFromPoint(cursor) == _window) {
+                TRACKMOUSEEVENT trackEvent{.cbSize = sizeof TRACKMOUSEEVENT, .dwFlags = TME_LEAVE, .hwndTrack = _window};
+                if (message == WM_MOUSELEAVE) {
+                    trackEvent.dwFlags |= TME_NONCLIENT;
+                }
+
+                isTracked = TrackMouseEvent(&trackEvent) != FALSE;
+                return true;
+            }
+
+            _mouse = MouseStatus{};
 
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
@@ -495,10 +510,11 @@ class BaseWindow : public IWindow {
         result = NULL;
 
         if (message == WM_CREATE) {
-            SwitchRenderMode(true);
-
             UpdateWindowDpi(GetDpiForWindow(_window));
             Direct2D::Resource::ResourceManager::GetInstance().UpdateResources();
+
+            _timeScheduler.AttachWindow(_window);
+            SwitchRenderMode(true);
 
             _visualContext.AttachWindow(_window);
             InitializeComponents();
@@ -510,6 +526,7 @@ class BaseWindow : public IWindow {
         }
 
         if (message == WM_DESTROY) {
+            _timeScheduler.Clear();
             _visualContext.DetachWindow();
             return false;
         }
@@ -575,8 +592,8 @@ class BaseWindow : public IWindow {
             return true;
         }
 
-        if (message == WM_TIMER && wParam == _timerId) {
-            Render();
+        if (message == WM_TIMER && _timeScheduler.TimerMessageProcedure(wParam)) {
+            return true;
         }
 
         if (HitTestMessageProcedure(message, wParam, lParam, result)) {
@@ -695,10 +712,10 @@ class BaseWindow : public IWindow {
     }
 
   private:
-    HWND _window = nullptr;
+    HWND                  _window        = nullptr;
+    Utils::TimerScheduler _timeScheduler = {};
 
     bool        _isDirty             = false;
-    uint32_t    _timerId             = 114514;
     D2D1_RECT_F _dirtyRect           = {};
     bool        _isImmediatelyRender = true;
 
