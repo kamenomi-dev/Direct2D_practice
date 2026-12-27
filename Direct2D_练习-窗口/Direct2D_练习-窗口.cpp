@@ -15,6 +15,8 @@ int APIENTRY wWinMain(
         )
         : Direct2D_UI::BaseWindow() {
             Initialize(instance);
+            HideCaption(true);
+            SetWindowMovableByMouse(false);
             Create();
         }
 

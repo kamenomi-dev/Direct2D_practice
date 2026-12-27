@@ -28,8 +28,9 @@ class IWindow {
     virtual D2D1_POINT_2L GetWindowPosition() const = 0;
     virtual std::wstring  GetWindowTitle() const    = 0;
 
-    virtual bool     IsMaximized() const = 0;
-    virtual uint32_t GetDpi() const      = 0;
+    virtual bool     IsMaximized() const     = 0;
+    virtual bool     IsCaptionHidden() const = 0;
+    virtual uint32_t GetDpi() const          = 0;
 
     virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
 };
@@ -85,9 +86,13 @@ class BaseWindow : public IWindow {
     D2D1_SIZE_U   GetWindowSize() const override { return _windowSize; }
     D2D1_POINT_2L GetWindowPosition() const override { return _windowPosition; }
     std::wstring  GetWindowTitle() const override { return _windowTitle; }
-    bool          IsMaximized() const override { return _isWindowMaximized; }
+
+    bool IsMaximized() const override { return _isWindowMaximized; }
+    bool IsCaptionHidden() const override { return _isCaptionHidden; }
+    bool IsMovable() const { return _isMovable; }
 
     auto& GetTimerScheduler() { return _timeScheduler; }
+    auto& GetRenderableWindow() { return _componentRoot; }
 
     bool SetWindowSize(
         D2D1_SIZE_U size
@@ -105,6 +110,12 @@ class BaseWindow : public IWindow {
         _windowSize = size;
         return true;
     }
+    void SetWindowMinimumSize(
+        const D2D1_SIZE_U& size
+    ) {
+        _windowMinSize = size;
+        SetWindowSize({.width = (std::max)(GetWindowSize().width, size.width), .height = (std::max)(GetWindowSize().height, size.height)});
+    };
     bool SetWindowPosition(
         D2D_POINT_2L position
     ) {
@@ -129,20 +140,24 @@ class BaseWindow : public IWindow {
         }
 
         _windowTitle = title;
-        InvalidateRect();
+        Invalidate();
         return true;
     }
 
-    void SetWindowMinSize(
-        const D2D1_SIZE_U& size
+    void SetWindowMovableByMouse(
+        const bool& movable
     ) {
-        _windowMinSize = size;
-        SetWindowSize({.width = (std::max)(GetWindowSize().width, size.width), .height = (std::max)(GetWindowSize().height, size.height)});
-    };
+        _isMovable = movable;
+    }
+
+    void HideCaption(
+        const bool& hidden
+    ) {
+        _isCaptionHidden = hidden;
+        Invalidate();
+    }
 
     auto& GetMousePosition() const { return _mouse.position; }
-
-    auto& GetRenderableWindow() { return _componentRoot; }
 
     void Initialize(
         HINSTANCE instance, std::wstring title = L"Untitled Window 1", D2D1_POINT_2L position = {0, 0}, D2D1_SIZE_U size = {800, 600}
@@ -197,10 +212,10 @@ class BaseWindow : public IWindow {
     ) override {
         if (message == IWindow_NotifyMessage::InvalidateRectangle) {
             if (data) {
-                return InvalidateRect(*(D2D1_RECT_F*)data);
+                return Invalidate(*(D2D1_RECT_F*)data);
             }
 
-            InvalidateRect();
+            Invalidate();
         }
     }
 
@@ -254,7 +269,7 @@ class BaseWindow : public IWindow {
         _timeScheduler.AssignIntervalTask(L"Render Timer", [this]() { Render(); }, 16);
     }
 
-    void InvalidateRect(
+    void Invalidate(
         D2D1_RECT_F invalidRect = {}
     ) {
         if (Direct2D::IsEmpty(invalidRect)) {
@@ -317,16 +332,20 @@ class BaseWindow : public IWindow {
     }
 
     bool NativeHitTest(
-        const POINT& position, LRESULT& result
+        _In_ const POINT& position, _Inout_ LRESULT& result
     ) const {
-        const auto borderX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, _currentDpi);
-        const auto borderY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
-
-        if (!_isWindowMaximized && (position.x <= borderX || position.x >= (int)GetWindowSize().width - borderX)) {
+        if (IsCaptionHidden()) {
             return false;
         }
 
-        if (!_isWindowMaximized && position.y <= borderY) {
+        const auto borderX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, _currentDpi);
+        const auto borderY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
+
+        if (!IsMaximized() && (position.x <= borderX || position.x >= (int)GetWindowSize().width - borderX)) {
+            return false;
+        }
+
+        if (!IsMaximized() && position.y <= borderY) {
             result = HTTOP;
             return true;
         }
@@ -347,6 +366,10 @@ class BaseWindow : public IWindow {
             if (relatedLeft + 0 * buttonWidth <= position.x) {
                 result = HTMINBUTTON;
                 return true;
+            }
+
+            if (!IsMovable()) {
+                return false;
             }
 
             result = HTCAPTION;
@@ -533,7 +556,7 @@ class BaseWindow : public IWindow {
 
         if (message == WM_SETTEXT) {
             _windowTitle = (const wchar_t*)lParam;
-            InvalidateRect();
+            Invalidate();
             return false;
         }
 
@@ -553,7 +576,7 @@ class BaseWindow : public IWindow {
 
             _visualContext.CreateSurface(_windowSize);
             _dirtyRect = {};
-            InvalidateRect();
+            Invalidate();
 
             if (_isImmediatelyRender) {
                 _visualContext.Commit();
@@ -574,13 +597,13 @@ class BaseWindow : public IWindow {
 
             _visualContext.CreateSurface(_windowSize);
             _dirtyRect = {};
-            InvalidateRect();
+            Invalidate();
             return true;
         }
 
         if (message == WM_SETTINGCHANGE && lParam != NULL && wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0) {
             ThemeManager::GetSingleton().SynchronizeThemeFromSystem();
-            InvalidateRect();
+            Invalidate();
         }
 
         if (message == WM_PAINT) {
@@ -715,9 +738,16 @@ class BaseWindow : public IWindow {
     HWND                  _window        = nullptr;
     Utils::TimerScheduler _timeScheduler = {};
 
-    bool        _isDirty             = false;
-    D2D1_RECT_F _dirtyRect           = {};
-    bool        _isImmediatelyRender = true;
+    // --- Properties ---
+
+    bool _isImmediatelyRender = true;
+    bool _isCaptionHidden     = false;
+    bool _isMovable           = true;
+
+    // --- Statuses ---
+
+    bool        _isDirty   = false;
+    D2D1_RECT_F _dirtyRect = {};
 
     uint32_t      _currentDpi        = 96;
     bool          _isWindowMaximized = false;

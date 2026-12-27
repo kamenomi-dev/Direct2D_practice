@@ -6,6 +6,7 @@
 *.lo
 *.o
 *.obj
+*.idb
 
 # Precompiled Headers
 *.gch
@@ -40,6 +41,13 @@
 # debug information files
 *.dwo
 /.vs
-/Direct2D_练习-窗口/x64/Debug
-/Direct2D_练习-窗口/x64/Release
+/Direct2D_练习-窗口/x64/
+/Direct2D_练习-窗口/x64/
+/Direct2D_UI/x64/
+/Direct2D_UI/x64/
+/高考倒计时/x64/
+/高考倒计时/x64/
 /_backup
+/Direct2D_UI/Direct2D_UI/x64/
+/x64/
+/高考倒计时/高考倒计时/x64/

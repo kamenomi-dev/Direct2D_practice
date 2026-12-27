@@ -59,51 +59,52 @@ class Window final : public Component {
         auto rect = D2D1::RectF(0, 0, GetComponentSize().width, GetComponentSize().height);
         FillRectangleOnce(graphics, rect, GetBackgroundColor());
 
-        // --- Caption
+        // --- Caption ---
+        if (!_logicWindow->IsCaptionHidden()) {
+            rect.bottom = (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT;
+            FillRectangleOnce(graphics, rect, GetCaptionColor());
 
-        rect.bottom = (float)Direct2D_UI::Window::ConstScale::WINDOW_CAPTION_HEIGHT;
-        FillRectangleOnce(graphics, rect, GetCaptionColor());
+            const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
+            const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
+            rect.right        = GetComponentSize().width;
+            rect.bottom       = height;
 
-        const auto width  = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH;
-        const auto height = (float)Direct2D_UI::Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT;
-        rect.right        = GetComponentSize().width;
-        rect.bottom       = height;
+            const auto& mouse = _mouseStatus;
+            if (mouse.hittest_result == HTCLOSE || mouse.hittest_result == HTZOOM || mouse.hittest_result == HTREDUCE) {
+                if (mouse.hittest_result == HTCLOSE) {
+                    rect.left  = GetComponentSize().width - width * 1;
+                    rect.right = GetComponentSize().width - width * 0;
+                } else if (mouse.hittest_result == HTZOOM) {
+                    rect.left  = GetComponentSize().width - width * 2;
+                    rect.right = GetComponentSize().width - width * 1;
+                } else if (mouse.hittest_result == HTREDUCE) {
+                    rect.left  = GetComponentSize().width - width * 3;
+                    rect.right = GetComponentSize().width - width * 2;
+                }
 
-        const auto& mouse = _mouseStatus;
-        if (mouse.hittest_result == HTCLOSE || mouse.hittest_result == HTZOOM || mouse.hittest_result == HTREDUCE) {
-            if (mouse.hittest_result == HTCLOSE) {
-                rect.left  = GetComponentSize().width - width * 1;
-                rect.right = GetComponentSize().width - width * 0;
-            } else if (mouse.hittest_result == HTZOOM) {
-                rect.left  = GetComponentSize().width - width * 2;
-                rect.right = GetComponentSize().width - width * 1;
-            } else if (mouse.hittest_result == HTREDUCE) {
-                rect.left  = GetComponentSize().width - width * 3;
-                rect.right = GetComponentSize().width - width * 2;
+                _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.5});
+
+                if (mouse.is_down) {
+                    _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.25});
+                }
+
+                graphics.FillRectangle(rect, _nativeBrush);
             }
 
-            _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.5});
+            _nativeBrush.SetColor(GetTextColor());
+            rect.right = GetComponentSize().width - width * 3;
 
-            if (mouse.is_down) {
-                _nativeBrush.SetColor(D2D1::ColorF{D2D1::ColorF::GhostWhite, 0.25});
-            }
+            graphics.DrawTextLayout(
+                {.x = rect.right, .y = 0.f},
+                IsMaximized() ? Direct2D::Resource::ResourceManager::MaximumControlPanelLayout : Direct2D::Resource::ResourceManager::NormalControlPanelLayout,
+                _nativeBrush
+            );
 
-            graphics.FillRectangle(rect, _nativeBrush);
+            rect.left = 0.f;
+            Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
         }
-
-        _nativeBrush.SetColor(GetTextColor());
-        rect.right = GetComponentSize().width - width * 3;
-
-        graphics.DrawTextLayout(
-            {.x = rect.right, .y = 0.f},
-            IsMaximized() ? Direct2D::Resource::ResourceManager::MaximumControlPanelLayout : Direct2D::Resource::ResourceManager::NormalControlPanelLayout,
-            _nativeBrush
-        );
-
-        rect.left = 0.f;
-        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-        Direct2D::Resource::ResourceManager::GeneralFont_Normal.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        graphics.DrawText(_logicWindow->GetWindowTitle(), rect, Direct2D::Resource::ResourceManager::GeneralFont_Normal, _nativeBrush);
         return true;
     }
 
