@@ -1,7 +1,8 @@
 ﻿#pragma once
 #include "targetver.h"
 
-#include <windows.h>
+#include <Windows.h>
 
 #include "window.h"
 #include "components/label.h"
+#include "components/button.h"

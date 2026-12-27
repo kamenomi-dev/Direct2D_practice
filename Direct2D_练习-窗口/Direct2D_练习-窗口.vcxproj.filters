@@ -9,10 +9,6 @@
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
       <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
     </Filter>
-    <Filter Include="资源文件">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="targetver.h">
@@ -21,42 +17,9 @@
     <ClInclude Include="Direct2D_练习-窗口.h">
       <Filter>头文件</Filter>
     </ClInclude>
-    <ClInclude Include="direct2d\render.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="direct2d\dwrite.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="direct2d\resource_manager.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="window_const_scale.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="direct2d\interface.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="components\component.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="components\window.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="components\label.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="direct2d\theme_manager.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
-    <ClInclude Include="win32_utils\theme.h">
-      <Filter>头文件</Filter>
-    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Direct2D_练习-窗口.cpp">
-      <Filter>源文件</Filter>
-    </ClCompile>
-    <ClCompile Include="window.h">
       <Filter>源文件</Filter>
     </ClCompile>
   </ItemGroup>

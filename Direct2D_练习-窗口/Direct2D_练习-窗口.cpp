@@ -6,7 +6,7 @@
 int APIENTRY wWinMain(
     _In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow
 ) {
-    Direct2D_UI::Direct2D::Resource::ResourceManager::GetInstance();
+    Direct2D_UI::Initialize();
 
     class MainWindow final : public Direct2D_UI::BaseWindow {
       public:
@@ -15,6 +15,8 @@ int APIENTRY wWinMain(
         )
         : Direct2D_UI::BaseWindow() {
             Initialize(instance);
+            HideCaption(true);
+            SetWindowMovableByMouse(false);
             Create();
         }
 
@@ -23,15 +25,42 @@ int APIENTRY wWinMain(
         void InitializeComponents() override {
             label = std::make_shared<Direct2D_UI::Components::DurableLabel>();
             label->SetContent(L"Hello world!");
-            label->SetRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
-            label->SetSize({100.f, 50.f});
+            label->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
+            label->SetComponentSize({100.f, 50.f});
             GetRenderableWindow().AppendChild(label);
+
+            button = std::make_shared<Direct2D_UI::Components::Button>();
+            button->SetContent(L"新建按钮 1");
+            button->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX, .bottom = 100.f});
+            button->SetComponentSize({200.f, 50.f});
+            button->RegisterClickEvent([this]() {
+                MessageBoxExW(GetWindow(), L"新建按钮 1 按下了", L"", NULL, NULL);
+                GetTimerScheduler().RetireTask(L"deadline");
+            });
+
+            GetTimerScheduler().AssignIntervalTask(
+                L"deadline",
+                [this]() {
+                    static int idx = 0;
+                    button->SetContent(std::to_wstring(idx));
+                    idx++;
+                },
+                1000
+            );
+
+            GetRenderableWindow().AppendChild(button);
         }
 
         std::shared_ptr<Direct2D_UI::Components::DurableLabel> label;
+        std::shared_ptr<Direct2D_UI::Components::Button>       button;
     };
 
     MainWindow window{hInstance};
+    window.CenterWindow();
+    ShowWindow(window.GetWindow(), nCmdShow);
 
-    return Direct2D_UI::DoMessageLoop();
+    const auto result = Direct2D_UI::DoMessageLoop();
+    Direct2D_UI::Uninitialize();
+
+    return result;
 }

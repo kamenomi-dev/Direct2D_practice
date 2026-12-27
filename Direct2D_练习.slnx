@@ -3,5 +3,7 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Project Path="Direct2D_UI/Direct2D_UI.vcxproj" Id="b1878450-163f-4b08-b567-094ce4533559" />
   <Project Path="Direct2D_练习-窗口/Direct2D_练习-窗口.vcxproj" Id="9c563234-2fc3-48ad-941b-7dbb2fa6fafe" />
+  <Project Path="高考倒计时/高考倒计时.vcxproj" Id="86bd5f12-4ca0-4e05-bf89-36762ec3abb2" />
 </Solution>
