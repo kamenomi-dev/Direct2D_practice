@@ -3,4 +3,5 @@
 #include <toml.hpp>
 
 #include "Direct2D_UI.h"
-#include "config.h"
+#include "utils/config.h"
+#include "utils/auto_run.h"

@@ -29,7 +29,10 @@ class TextFormat final {
     auto GetPointer() const { return _this.Get(); }
     bool IsValid() const { return _this; }
 
-    void Discard() { _this.Reset(); }
+    void Discard() {
+        _this.Reset();
+        _lastError = S_OK;
+    }
 
     _Success_(return == S_OK)
     HRESULT SetTextAlignment(

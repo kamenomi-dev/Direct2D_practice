@@ -31,6 +31,7 @@ class Window final : public Component {
         }
         return nullptr;
     };
+    IWindow* GetLogicWindow() { return _logicWindow; }
 
     void SetComponentSize(
         const D2D1_SIZE_F& size
@@ -57,7 +58,10 @@ class Window final : public Component {
         Direct2D::Graphics& graphics, const uint32_t& dpi
     ) override {
         auto rect = D2D1::RectF(0, 0, GetComponentSize().width, GetComponentSize().height);
-        FillRectangleOnce(graphics, rect, GetBackgroundColor());
+
+        if (!GetLogicWindow()->HasBackdrop()) {
+            FillRectangleOnce(graphics, rect, GetBackgroundColor());
+        }
 
         // --- Caption ---
         if (!_logicWindow->IsCaptionHidden()) {

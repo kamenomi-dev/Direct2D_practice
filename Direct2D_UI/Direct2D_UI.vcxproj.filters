@@ -89,6 +89,9 @@
     <ClInclude Include="includes\WinReg\WinReg.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="win32_utils\system.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Direct2D_UI.cpp">

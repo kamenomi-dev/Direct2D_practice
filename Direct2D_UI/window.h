@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "window_const_scale.h"
 #include "direct2d/interface.h"
 #include "direct2d/dwrite.h"
@@ -6,6 +6,7 @@
 #include "direct2d/theme_manager.h"
 #include "direct2d/resource_manager.h"
 #include "utils/timer_scheduler.h"
+#include "win32_utils/theme.h"
 
 #include <bitset>
 #include <chrono>
@@ -30,6 +31,7 @@ class IWindow {
 
     virtual bool     IsMaximized() const     = 0;
     virtual bool     IsCaptionHidden() const = 0;
+    virtual bool     HasBackdrop() const     = 0;
     virtual uint32_t GetDpi() const          = 0;
 
     virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
@@ -72,7 +74,7 @@ class BaseWindow : public IWindow {
     inline static std::unordered_map<HWND, BaseWindow*> _InstanceMap{};
 
   public:
-    BaseWindow() : _windowMinSize({400, 300}), _componentRoot(this) {}
+    BaseWindow() : _windowMinSize({400, 200}), _componentRoot(this) {}
     ~BaseWindow() override {
         if (!_InstanceMap.empty()) {
             return;
@@ -88,8 +90,11 @@ class BaseWindow : public IWindow {
     std::wstring  GetWindowTitle() const override { return _windowTitle; }
 
     bool IsMaximized() const override { return _isWindowMaximized; }
+    bool IsHiddingInTaskbar() const { return _isHidingInTaskbar; }
     bool IsCaptionHidden() const override { return _isCaptionHidden; }
     bool IsMovable() const { return _isMovable; }
+    bool IsSizeable() const { return _isSizeable; }
+    bool HasBackdrop() const override { return _hasBackdrop; }
 
     auto& GetTimerScheduler() { return _timeScheduler; }
     auto& GetRenderableWindow() { return _componentRoot; }
@@ -150,11 +155,55 @@ class BaseWindow : public IWindow {
         _isMovable = movable;
     }
 
+    bool ApplyAcrylic(
+        const bool& enabled
+    ) {
+        // Comment: 使用 .5f 的alpha通道是为了呈现窗口背景的内容
+        auto color = Components::Window::GetBackgroundColor();
+        color.a    = .8f;
+
+        const auto success = Win32Utils::SetWindowAcrylic(GetWindow(), enabled, color);
+        _hasBackdrop       = success && enabled;
+        return success;
+    }
+
+    void HideInTaskbar(
+        const bool& hidden
+    ) {
+        _isHidingInTaskbar = hidden;
+        if (GetWindow()) {
+            auto style = GetWindowLongW(GetWindow(), GWL_EXSTYLE);
+
+            if (hidden) {
+                style |= WS_EX_TOOLWINDOW;
+            } else {
+                style &= ~WS_EX_TOOLWINDOW;
+            }
+
+            SetWindowLongW(GetWindow(), GWL_EXSTYLE, style);
+        }
+    }
     void HideCaption(
         const bool& hidden
     ) {
         _isCaptionHidden = hidden;
         Invalidate();
+    }
+    void FixSize(
+        const bool& fixed
+    ) {
+        _isSizeable = !fixed;
+        if (GetWindow()) {
+            auto style = GetWindowLongW(GetWindow(), GWL_STYLE);
+
+            if (_isSizeable) {
+                style &= ~WS_SIZEBOX;
+            } else {
+                style |= WS_SIZEBOX;
+            }
+
+            SetWindowLongW(GetWindow(), GWL_STYLE, style);
+        }
     }
 
     auto& GetMousePosition() const { return _mouse.position; }
@@ -162,6 +211,14 @@ class BaseWindow : public IWindow {
     void Initialize(
         HINSTANCE instance, std::wstring title = L"Untitled Window 1", D2D1_POINT_2L position = {0, 0}, D2D1_SIZE_U size = {800, 600}
     ) {
+#ifdef _DEBUG
+        if (size.width < _windowMinSize.width || size.height < _windowMinSize.height) {
+            // To developer:
+            // 跳到此处语句说明你的窗口设定的太小了
+            abort();
+        }
+#endif // _DEBUG
+
         _windowTitle    = title;
         _windowPosition = position;
         _windowSize     = size;
@@ -191,11 +248,23 @@ class BaseWindow : public IWindow {
     }
 
     void Create() {
+        uint32_t exstyle =  WS_EX_NOREDIRECTIONBITMAP;
+        if (IsHiddingInTaskbar()) {
+            exstyle |= WS_EX_TOOLWINDOW;
+        } else {
+            exstyle |= WS_EX_APPWINDOW;
+        }
+
+        uint32_t style = WS_OVERLAPPEDWINDOW & ~WS_SYSMENU;
+        if (!IsSizeable()) {
+            style = style & ~WS_SIZEBOX;
+        }
+
         _window = CreateWindowExW(
-            WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP,
+            exstyle,
             WindowClassName.c_str(),
             GetWindowTitle().c_str(),
-            WS_OVERLAPPEDWINDOW & ~WS_SYSMENU,
+            style,
             GetWindowPosition().x,
             GetWindowPosition().y,
             GetWindowSize().width,
@@ -232,7 +301,9 @@ class BaseWindow : public IWindow {
     }
 
   public:
-    virtual void InitializeComponents() = 0;
+    virtual void OnWindowCreated() noexcept = 0;
+
+    virtual void InitializeComponents() noexcept = 0;
 
   private:
     void UpdateWindowDpi(
@@ -279,12 +350,11 @@ class BaseWindow : public IWindow {
 
         Direct2D::UnionRectF(_dirtyRect, invalidRect);
 
+        _isDirty = true;
         if (_isImmediatelyRender) {
             Render();
             return;
         }
-
-        _isDirty = true;
     }
 
     void Render() {
@@ -334,10 +404,6 @@ class BaseWindow : public IWindow {
     bool NativeHitTest(
         _In_ const POINT& position, _Inout_ LRESULT& result
     ) const {
-        if (IsCaptionHidden()) {
-            return false;
-        }
-
         const auto borderX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, _currentDpi);
         const auto borderY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, _currentDpi);
 
@@ -351,6 +417,11 @@ class BaseWindow : public IWindow {
         }
 
         if (const auto captionHight = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_HEIGHT / 96.0 * _currentDpi; position.y <= captionHight) {
+            if (IsCaptionHidden()) {
+                result = HTCLIENT;
+                return true;
+            }
+
             const auto buttonWidth = Window::ConstScale::WINDOW_CONTROL_PANEL_BUTTON_WIDTH / 96.0 * _currentDpi;
             const auto relatedLeft = GetWindowSize().width - 3 * buttonWidth;
             if (relatedLeft + 2 * buttonWidth <= position.x) {
@@ -545,6 +616,8 @@ class BaseWindow : public IWindow {
             Components::ComponentReloadResourceEvent event{Components::EventTypes::ReloadResource};
             event.graphics = &_visualContext.GetGraphics();
             _componentRoot.MessageProcedure(&event);
+
+            OnWindowCreated();
             return true;
         }
 
@@ -741,8 +814,11 @@ class BaseWindow : public IWindow {
     // --- Properties ---
 
     bool _isImmediatelyRender = true;
+    bool _isHidingInTaskbar   = true;
     bool _isCaptionHidden     = false;
     bool _isMovable           = true;
+    bool _isSizeable          = true; // Comment: 这翻译对吗
+    bool _hasBackdrop         = false;
 
     // --- Statuses ---
 

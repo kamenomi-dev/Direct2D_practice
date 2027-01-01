@@ -139,6 +139,7 @@
     <ClInclude Include="includes\WinReg\RegKey_impl.hpp" />
     <ClInclude Include="includes\WinReg\RegResult.hpp" />
     <ClInclude Include="includes\WinReg\WinReg.hpp" />
+    <ClInclude Include="win32_utils\system.h" />
     <ClInclude Include="window.h" />
     <ClInclude Include="window_const_scale.h" />
     <ClInclude Include="direct_x.h" />

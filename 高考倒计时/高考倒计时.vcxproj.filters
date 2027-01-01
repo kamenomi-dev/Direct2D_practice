@@ -14,7 +14,46 @@
     <ClInclude Include="高考倒计时.h">
       <Filter>头文件</Filter>
     </ClInclude>
-    <ClInclude Include="config.h">
+    <ClInclude Include="utils\config.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\auto_run.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\detail\Config.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\detail\ExpandStrings.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\detail\MultiString.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\detail\SafeCast.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\detail\ScopedLocalFree.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\RegException.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\RegExpected.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\RegKey.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\RegKey_impl.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\RegResult.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\WinReg\WinReg.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\toml.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>

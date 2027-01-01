@@ -34,9 +34,8 @@ class ConfigWrapper {
             return config = DeserializeConfig(toml::parse_file(file));
         }
 
-        config = DeserializeConfig(toml::parse_result{});
-        SaveConfig();
-        return config;
+        SaveConfigAsString(GetDefaultTemplateConfig());
+        return ReadConfig();
     }
 
     bool SaveConfig() {
@@ -59,9 +58,33 @@ class ConfigWrapper {
         return MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
     }
 
-    virtual Config DeserializeConfig(const toml::parse_result& root) = 0;
+    bool SaveConfigAsString(
+        const std::u8string& text
+    ) {
+        toml::table tomlConfig{};
+        const auto  file = ComputePath();
+        SerializeConfig(tomlConfig, !std::filesystem::exists(file));
 
-    virtual void SerializeConfig(toml::table& tomlConfig, bool isInitial) = 0;
+        const auto tmp = file + L".tmp";
+        {
+            std::ofstream out{tmp, std::ios::binary | std::ios::trunc};
+            if (!out) {
+                return false;
+            }
+            out.write((const char*)text.data(), text.size());
+            if (!out.good()) {
+                return false;
+            }
+        }
+
+        return MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    }
+
+    virtual std::u8string GetDefaultTemplateConfig() noexcept = 0;
+
+    virtual Config DeserializeConfig(const toml::parse_result& root) noexcept = 0;
+
+    virtual void SerializeConfig(toml::table& tomlConfig, bool isInitial) noexcept = 0;
 
     Config config = {};
 

@@ -95,6 +95,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -116,11 +117,16 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
+    <PostBuildEvent>
+      <Command>start "Sign Release output" /wait cmd /c call sign_program.bat "$(TargetPath)"</Command>
+      <Message>对输出程序签名</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -135,6 +141,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -156,14 +163,32 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
+    <PostBuildEvent>
+      <Command>start "Sign Release output" /wait cmd /c call sign_program.bat "$(TargetPath)"</Command>
+      <Message>对输出程序签名</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="config.h" />
+    <ClInclude Include="includes\toml.hpp" />
+    <ClInclude Include="includes\WinReg\detail\Config.hpp" />
+    <ClInclude Include="includes\WinReg\detail\ExpandStrings.hpp" />
+    <ClInclude Include="includes\WinReg\detail\MultiString.hpp" />
+    <ClInclude Include="includes\WinReg\detail\SafeCast.hpp" />
+    <ClInclude Include="includes\WinReg\detail\ScopedLocalFree.hpp" />
+    <ClInclude Include="includes\WinReg\RegException.hpp" />
+    <ClInclude Include="includes\WinReg\RegExpected.hpp" />
+    <ClInclude Include="includes\WinReg\RegKey.hpp" />
+    <ClInclude Include="includes\WinReg\RegKey_impl.hpp" />
+    <ClInclude Include="includes\WinReg\RegResult.hpp" />
+    <ClInclude Include="includes\WinReg\WinReg.hpp" />
+    <ClInclude Include="utils\auto_run.h" />
+    <ClInclude Include="utils\config.h" />
     <ClInclude Include="高考倒计时.h" />
   </ItemGroup>
   <ItemGroup>
