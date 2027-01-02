@@ -169,7 +169,10 @@ int APIENTRY wWinMain(
 
         ~MainWindow() override = default;
 
-        void OnWindowCreated() noexcept override { SetAutoRunAsCurrentUser(L"ExaminationCountdown", config.config.isAutoRun); }
+        void OnWindowCreated() noexcept override {
+            ApplyAcrylic(true);
+            SetAutoRunAsCurrentUser(L"ExaminationCountdown", config.config.isAutoRun);
+        }
 
         void InitializeComponents() noexcept override {
             label = std::make_shared<Direct2D_UI::Components::Label>();

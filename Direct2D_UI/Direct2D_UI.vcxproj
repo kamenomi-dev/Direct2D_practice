@@ -127,6 +127,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="debug.h" />
     <ClInclude Include="Direct2D_UI.h" />
     <ClInclude Include="includes\WinReg\detail\Config.hpp" />
     <ClInclude Include="includes\WinReg\detail\ExpandStrings.hpp" />

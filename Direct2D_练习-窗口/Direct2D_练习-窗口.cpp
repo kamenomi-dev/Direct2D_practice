@@ -15,14 +15,16 @@ int APIENTRY wWinMain(
         )
         : Direct2D_UI::BaseWindow() {
             Initialize(instance);
-            HideCaption(true);
-            SetWindowMovableByMouse(false);
+            HideCaption(false);
+            SetWindowMovableByMouse(true);
             Create();
         }
 
         ~MainWindow() override = default;
 
-        void InitializeComponents() override {
+        void OnWindowCreated() noexcept override {}
+
+        void InitializeComponents() noexcept override {
             label = std::make_shared<Direct2D_UI::Components::DurableLabel>();
             label->SetContent(L"Hello world!");
             label->SetComponentRelativePosition({.left = FLT_MAX, .top = FLT_MAX});
@@ -43,6 +45,7 @@ int APIENTRY wWinMain(
                 [this]() {
                     static int idx = 0;
                     button->SetContent(std::to_wstring(idx));
+                    button->Invalidate();
                     idx++;
                 },
                 1000

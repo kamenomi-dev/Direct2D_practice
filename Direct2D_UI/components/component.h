@@ -355,6 +355,7 @@ class Component {
             if (mouseFocusEvent->current_focus_component == this) {
                 if (mouseFocusEvent->status.is_down && !IsDown()) {
                     _isDown = true;
+                    Invalidate();
                 }
 
                 if (!IsHovering()) {
@@ -364,6 +365,7 @@ class Component {
             } else {
                 if (IsDown()) {
                     _isDown = false;
+                    Invalidate();
                 }
 
                 if (IsHovering()) {

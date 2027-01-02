@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "debug.h"
 #include "window_const_scale.h"
 #include "direct2d/interface.h"
 #include "direct2d/dwrite.h"
@@ -15,6 +16,7 @@
 #include <d2d1.h>
 #include <Windows.h>
 
+namespace Direct2D_UI {
 enum class IWindow_NotifyMessage : uint8_t {
     InvalidateRectangle = 0,
 };
@@ -36,6 +38,7 @@ class IWindow {
 
     virtual void Notify(IWindow_NotifyMessage message, WPARAM _, LPARAM data) = 0;
 };
+} // namespace Direct2D_UI
 
 #include "components/window.h"
 
@@ -248,7 +251,7 @@ class BaseWindow : public IWindow {
     }
 
     void Create() {
-        uint32_t exstyle =  WS_EX_NOREDIRECTIONBITMAP;
+        uint32_t exstyle = WS_EX_NOREDIRECTIONBITMAP;
         if (IsHiddingInTaskbar()) {
             exstyle |= WS_EX_TOOLWINDOW;
         } else {
@@ -495,6 +498,7 @@ class BaseWindow : public IWindow {
 
             _mouse = MouseStatus{};
 
+            PRINT_MOUSE_EVENT(&_mouse);
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
             _componentRoot.MessageProcedure(&event);
@@ -546,6 +550,7 @@ class BaseWindow : public IWindow {
                 TrackMouseEvent(&trackEvent);
             }
 
+            PRINT_MOUSE_EVENT(&_mouse);
             Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
             event.status = TranslateMouseStatus(_mouse);
             _componentRoot.MessageProcedure(&event);
@@ -582,6 +587,7 @@ class BaseWindow : public IWindow {
             }
         }
 
+        PRINT_MOUSE_EVENT(&_mouse);
         Components::ComponentMouseEvent event{Components::EventTypes::Mouse};
         event.status = TranslateMouseStatus(_mouse);
         _componentRoot.MessageProcedure(&event);
@@ -814,7 +820,7 @@ class BaseWindow : public IWindow {
     // --- Properties ---
 
     bool _isImmediatelyRender = true;
-    bool _isHidingInTaskbar   = true;
+    bool _isHidingInTaskbar   = false;
     bool _isCaptionHidden     = false;
     bool _isMovable           = true;
     bool _isSizeable          = true; // Comment: 这翻译对吗

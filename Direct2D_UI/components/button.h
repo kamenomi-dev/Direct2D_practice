@@ -24,13 +24,13 @@ class Button : public DurableLabel {
     bool Render(
         Direct2D::Graphics& graphics, const uint32_t& dpi
     ) override {
+        _backgroundBrush.SetColor(D2D1::ColorF::BurlyWood);
         if (IsHovering()) {
             _backgroundBrush.SetColor(D2D1::ColorF::DarkGoldenrod);
-            if (IsDown()) {
-                _backgroundBrush.SetColor(D2D1::ColorF::Chocolate);
-            }
-        } else {
-            _backgroundBrush.SetColor(D2D1::ColorF::BurlyWood);
+        }
+
+        if (IsDown()) {
+            _backgroundBrush.SetColor(D2D1::ColorF::Chocolate);
         }
 
         graphics.FillRectangle({0, 0, GetComponentSize().width, GetComponentSize().height}, _backgroundBrush);
